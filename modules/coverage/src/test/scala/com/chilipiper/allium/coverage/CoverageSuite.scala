@@ -112,7 +112,7 @@ class CoverageSuite extends munit.FunSuite {
       case List(m: Problem.MissingObligation) =>
         assertEquals(
           (m.spec, m.obligation.id.value, m.location),
-          (A, "rule-failure.R.1", SourceLocation.File(Paths.get("specs", "001-a.allium"))),
+          (A, "rule-failure.R.1", Some(SourceLocation.File(Paths.get("specs", "001-a.allium")))),
         )
       case other => fail(s"expected one missing obligation, got $other")
     }
@@ -246,6 +246,16 @@ class CoverageSuite extends munit.FunSuite {
         "spec/x.allium: rule-success.R — verify rule-success.R: no test is tagged obligation:rule-success.R " +
           "(@obligation:rule-success.R on a scenario in src/test/features/x/)",
       ),
+    )
+    val moved = Coverage.reconcile(
+      Nil,
+      Nil,
+      Exclusions(pending = List(pending(A, "rule-success.R"))),
+      Settings(layout = Layout(specsDir = Paths.get("allium"))),
+    )
+    assertEquals(
+      shown(moved),
+      List("allium/plan/pending.json: 001-a/rule-success.R: there is no spec allium/001-a.allium"),
     )
     assert(SpecOrder.any.isLater(SpecName("a"), SpecName("b")))
     assert(!SpecOrder.numericPrefix.isLater(SpecName("a"), SpecName("001-b")))

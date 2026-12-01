@@ -43,7 +43,8 @@ Each obligation ends in exactly one status:
 A tag that names no obligation, and a stale entry in a data file, are problems too. Problems are values of the sealed
 `Problem` (`allium-model`), one case per kind (`MissingObligation`, `UnknownObligation`, `InvalidEntry`,
 `SkippedScenario`, `SpecDiagnostic`, …) with the spec, obligation, construct and `SourceLocation` (file and line, or
-suite and test) it is about. Filter, group and count them by case; `show` is the message. A missing obligation names
+suite and test) it is about; a diagnostic that the CLI gives without a file has no location. Filter, group and
+count them by case; `show` is the message. A missing obligation names
 both tag forms, since the gate cannot know which framework will test it.
 
 `allium plan` has no obligation for a surface `@guarantee` or a contract `@invariant`. `AnnotationObligations.add`
@@ -111,7 +112,8 @@ ObligationGate(
 
 `Layout` (`allium-model`) holds the paths relative to `root`, as `Path`: `specsDir` (`specs`; the spec files are
 `<specsDir>/<spec>.allium`), `featuresDir` (`features`; one directory per spec) and the three data files
-(`specs/plan/*.json`). Paths in messages use `/` on every platform.
+(`outOfScope`, `superseded`, `pending`; by default in `<specsDir>/plan/`, so they move with the specs). Paths in
+messages use `/` on every platform.
 
 ### Tests other than Gherkin scenarios
 

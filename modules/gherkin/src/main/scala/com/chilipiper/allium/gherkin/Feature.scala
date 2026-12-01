@@ -20,7 +20,7 @@ final case class Scenario(name: String, line: Int, tags: List[String])
   *   parse errors; a file Gherkin cannot parse has no name, no scenarios and at least one problem
   */
 final case class Feature(path: Path, name: String, scenarios: List[Scenario], problems: List[Problem]) {
-  def location(scenario: Scenario): SourceLocation = SourceLocation.File(path, Some(scenario.line))
+  def location(scenario: Scenario): SourceLocation.File = SourceLocation.File(path, Some(scenario.line))
 }
 
 object Feature {

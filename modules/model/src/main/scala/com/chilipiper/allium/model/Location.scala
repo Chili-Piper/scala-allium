@@ -31,16 +31,28 @@ object SourceLocation {
   *   the specs, `<specsDir>/<spec>.allium`
   * @param featuresDir
   *   the Gherkin features, the `.feature` files of `<spec>` in `<featuresDir>/<spec>/`
+  * @param outOfScope
+  *   the out-of-scope file; default `<specsDir>/plan/out-of-scope.json`
+  * @param superseded
+  *   the superseded file; default `<specsDir>/plan/superseded.json`
+  * @param pending
+  *   the pending file; default `<specsDir>/plan/pending.json`
   */
 final case class Layout(
     specsDir: Path = Paths.get("specs"),
     featuresDir: Path = Paths.get("features"),
-    outOfScopeFile: Path = Paths.get("specs", "plan", "out-of-scope.json"),
-    supersededFile: Path = Paths.get("specs", "plan", "superseded.json"),
-    pendingFile: Path = Paths.get("specs", "plan", "pending.json"),
+    outOfScope: Option[Path] = None,
+    superseded: Option[Path] = None,
+    pending: Option[Path] = None,
 ) {
   def specFile(spec: SpecName): Path = specsDir.resolve(s"$spec.allium")
   def featuresOf(spec: SpecName): Path = featuresDir.resolve(spec.value)
+
+  def outOfScopeFile: Path = outOfScope.getOrElse(planFile("out-of-scope.json"))
+  def supersededFile: Path = superseded.getOrElse(planFile("superseded.json"))
+  def pendingFile: Path = pending.getOrElse(planFile("pending.json"))
+
+  private def planFile(name: String): Path = specsDir.resolve("plan").resolve(name)
 }
 
 object Layout {

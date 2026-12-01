@@ -25,7 +25,7 @@ object Coverage {
     val planProblems: List[Problem] = plans.flatMap { p =>
       val errors = p.plan.diagnostics
         .filter(_.isError)
-        .map(d => Problem.SpecDiagnostic(SourceLocation.File(specFile(p.spec)), d))
+        .map(d => Problem.SpecDiagnostic(Some(SourceLocation.File(specFile(p.spec))), d))
       val ids = p.plan.obligations.map(_.id)
       val dupes = ids.diff(ids.distinct).distinct.map(Problem.DuplicateObligation(p.spec, specFile(p.spec), _))
       errors ++ dupes

@@ -98,7 +98,7 @@ class ObligationGateSuite extends munit.FunSuite {
       "specs/plan/pending.json",
       """[{ "spec": "001-orders", "obligation": "rule-success.PlaceOrder", "reason": "later" }]""",
     )
-    val own = Problem.Custom(SourceLocation.File(Paths.get("features", "x.feature")), "bad")
+    val own = Problem.Custom(Some(SourceLocation.File(Paths.get("features", "x.feature"))), "bad")
     val pending = run(root, rest.filterNot(_ == "rule-success.PlaceOrder").map(tag), List(own))
     assertEquals(pending.problems, List(own))
     assertEquals(gate(root).exclusions.orThrow.pending.map(_.obligation.value), List("rule-success.PlaceOrder"))
@@ -130,7 +130,7 @@ class ObligationGateSuite extends munit.FunSuite {
     assertEquals(result.reports.map(_.spec.value), List("001-orders", "002-broken"))
     assert(
       result.problems.exists {
-        case Problem.SpecDiagnostic(SourceLocation.File(file, _), d) =>
+        case Problem.SpecDiagnostic(Some(SourceLocation.File(file, _)), d) =>
           file == Paths.get("specs", "002-broken.allium") && d.isError
         case _ => false
       },

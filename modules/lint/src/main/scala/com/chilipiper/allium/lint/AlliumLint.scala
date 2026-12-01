@@ -18,8 +18,8 @@ object AlliumLint {
   def failing(reports: List[CheckReport], fatalCodes: Set[DiagnosticCode] = DefaultFatalCodes): List[Problem] =
     reports.flatMap { r =>
       r.diagnostics.filter(d => d.isError || d.code.exists(fatalCodes.contains)).map { d =>
-        val file = d.location.flatMap(_.file).orElse(r.specFile).getOrElse("")
-        Problem.SpecDiagnostic(SourceLocation.File(Paths.get(file), d.location.flatMap(_.line)), d)
+        val file = d.location.flatMap(_.file).orElse(r.specFile).filter(_.nonEmpty)
+        Problem.SpecDiagnostic(file.map(f => SourceLocation.File(Paths.get(f), d.location.flatMap(_.line))), d)
       }
     }
 

@@ -4,23 +4,25 @@ import java.nio.file.Path
 
 /** A reason the gate fails. Filter, group and count by case; `show` is the message. */
 sealed trait Problem extends Product with Serializable {
-  def location: SourceLocation
+
+  /** Where the problem is; `None` when the CLI does not say (a diagnostic without a file). */
+  def location: Option[SourceLocation]
   def message: String
-  def show: String = s"${location.show}: $message"
+  def show: String = location.fold(message)(l => s"${l.show}: $message")
 }
 
 object Problem {
 
-  private def file(path: Path): SourceLocation = SourceLocation.File(path)
+  private def file(path: Path): Option[SourceLocation] = Some(SourceLocation.File(path))
   private def shown(path: Path): String = SourceLocation.show(path)
 
   /** A diagnostic of `allium plan` (an error) or `allium check` (an error or a fatal code). */
-  final case class SpecDiagnostic(location: SourceLocation, diagnostic: Diagnostic) extends Problem {
+  final case class SpecDiagnostic(location: Option[SourceLocation], diagnostic: Diagnostic) extends Problem {
     def message: String = (diagnostic.code.map(_.value).toList :+ diagnostic.message).mkString(": ")
   }
 
   final case class DuplicateObligation(spec: SpecName, specFile: Path, id: ObligationId) extends Problem {
-    def location: SourceLocation = file(specFile)
+    def location: Option[SourceLocation] = file(specFile)
     def message: String = s"duplicate obligation id $id"
   }
 
@@ -29,7 +31,7 @@ object Problem {
     */
   final case class MissingObligation(spec: SpecName, specFile: Path, obligation: Obligation, features: Path)
       extends Problem {
-    def location: SourceLocation = file(specFile)
+    def location: Option[SourceLocation] = file(specFile)
     def message: String = {
       val id = obligation.id
       val expression = obligation.expression.fold("")(e => s" [${shorten(e)}]")
@@ -40,13 +42,13 @@ object Problem {
 
   /** A tag of a spec that does not exist. */
   final case class UnknownSpec(tag: Tag, specFile: Path) extends Problem {
-    def location: SourceLocation = tag.location
+    def location: Option[SourceLocation] = Some(tag.location)
     def message: String = s"${tag.label}: there is no spec ${shown(specFile)}"
   }
 
   /** A tag that names no obligation of its spec. */
   final case class UnknownObligation(tag: Tag, specFile: Path) extends Problem {
-    def location: SourceLocation = tag.location
+    def location: Option[SourceLocation] = Some(tag.location)
     def message: String =
       s"${tag.label} is not an obligation of ${shown(specFile)} (see `allium plan ${shown(specFile)}`; " +
         "ids embed clause indexes, so a reordered `requires` renumbers them)"
@@ -54,22 +56,25 @@ object Problem {
 
   /** A tag of an obligation of a superseded construct. */
   final case class SupersededTag(tag: Tag, construct: ConstructRef) extends Problem {
-    def location: SourceLocation = tag.location
+    def location: Option[SourceLocation] = Some(tag.location)
     def message: String =
       s"${tag.label} belongs to the superseded ${construct.construct}; tag the obligations of the superseding construct instead"
   }
 
   /** An entry of a data file that is wrong or stale. */
   final case class InvalidEntry(file: Path, entry: Exclusion, issue: EntryIssue) extends Problem {
-    def location: SourceLocation = SourceLocation.File(file)
+    def location: Option[SourceLocation] = Some(SourceLocation.File(file))
     def message: String = s"${entry.show}: ${issue.show(entry)}"
   }
 
   /** Cannot read a Gherkin feature file. */
-  final case class FeatureParseError(location: SourceLocation, message: String) extends Problem
+  final case class FeatureParseError(file: SourceLocation.File, message: String) extends Problem {
+    def location: Option[SourceLocation] = Some(file)
+  }
 
   /** A scenario tagged to skip (`@wip`, `@ignore`, …). */
-  final case class SkippedScenario(location: SourceLocation, scenario: String, tag: String) extends Problem {
+  final case class SkippedScenario(file: SourceLocation.File, scenario: String, tag: String) extends Problem {
+    def location: Option[SourceLocation] = Some(file)
     def message: String = s"'$scenario' is tagged $tag"
   }
 
@@ -82,12 +87,12 @@ object Problem {
       target: SpecName,
       targetFile: Path,
   ) extends Problem {
-    def location: SourceLocation = file(specFile)
+    def location: Option[SourceLocation] = file(specFile)
     def message: String = s"$alias/config.$param is not declared in the config block of ${shown(targetFile)}"
   }
 
   /** A problem of the caller's own checks. */
-  final case class Custom(location: SourceLocation, message: String) extends Problem
+  final case class Custom(location: Option[SourceLocation], message: String) extends Problem
 
   private val MaxLength = 160
 

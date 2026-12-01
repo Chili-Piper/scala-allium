@@ -66,6 +66,8 @@ class AlliumLintSuite extends munit.FunSuite {
     )
     assertEquals(AlliumLint.failing(reports).size, 3)
     assertEquals(AlliumLint.failing(reports).head.show, "specs/a.allium: m")
+    val nowhere = List(CheckReport(None, List(d(Severity.Error, None))))
+    assertEquals(AlliumLint.failing(nowhere).map(p => (p.location, p.show)), List((None, "m")))
     assertEquals(AlliumLint.failing(reports, fatalCodes = Set.empty).size, 1)
   }
 
