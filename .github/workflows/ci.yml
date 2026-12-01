@@ -23,8 +23,26 @@ jobs:
     - name: publishLocal
       run: ./sbt +publishLocal
 
+  # The Windows CLI (.zip, allium.exe), end to end with the real binary. Scala 2.13 only.
+  test-windows:
+    runs-on: windows-latest
+    steps:
+    # The fixture specs and features must keep LF line endings.
+    - run: git config --global core.autocrlf false
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    - uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '17'
+        cache: 'sbt'
+    - uses: sbt/setup-sbt@v1
+    - name: Test the CLI and the examples
+      run: sbt cli/test examples/test
+
   publish:
-    needs: test
+    needs: [ test, test-windows ]
     # A push to main publishes a snapshot; a published GitHub release (tag vX.Y.Z) publishes that version.
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest

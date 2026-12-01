@@ -1,7 +1,9 @@
 package com.chilipiper.allium.cli
 
-import java.nio.charset.StandardCharsets.US_ASCII
+import java.io.ByteArrayOutputStream
+import java.nio.charset.StandardCharsets.{US_ASCII, UTF_8}
 import java.nio.file.Files
+import java.util.zip.{ZipEntry, ZipOutputStream}
 import scala.jdk.CollectionConverters._
 
 class AlliumCliSuite extends munit.FunSuite {
@@ -9,13 +11,38 @@ class AlliumCliSuite extends munit.FunSuite {
   test("the target follows the OS and architecture") {
     assertEquals(Target.of("Linux", "amd64"), Right(Target.LinuxX64))
     assertEquals(Target.of("Mac OS X", "aarch64"), Right(Target.MacArm64))
-    assert(Target.of("Windows 11", "amd64").isLeft)
+    assertEquals(Target.of("Windows 11", "amd64"), Right(Target.WindowsX64))
+    assertEquals(Target.of("Windows Server 2022", "x86_64"), Right(Target.WindowsX64))
+    assertEquals(Target.of("WINDOWS 10", "amd64"), Right(Target.WindowsX64))
+    assertEquals(Target.of("Windows 11", "aarch64"), Left("allium: unsupported architecture aarch64 on Windows 11"))
     assert(Target.of("Linux", "riscv64").isLeft)
+    assert(Target.of("FreeBSD", "amd64").isLeft)
+  }
+
+  test("the archive and the binary in it follow the target") {
+    val r = Release.v3_7_2
+    assertEquals(
+      r.url(Target.WindowsX64),
+      "https://github.com/juxt/allium-tools/releases/download/v3.7.2/allium-x86_64-pc-windows-msvc.zip",
+    )
+    assertEquals(
+      r.url(Target.LinuxX64),
+      "https://github.com/juxt/allium-tools/releases/download/v3.7.2/allium-x86_64-unknown-linux-gnu.tar.gz",
+    )
+    assertEquals(
+      r.url(Target.MacArm64),
+      "https://github.com/juxt/allium-tools/releases/download/v3.7.2/allium-aarch64-apple-darwin.tar.gz",
+    )
+    assertEquals(Target.WindowsX64.binaryName, "allium.exe")
+    assertEquals(Target.LinuxArm64.binaryName, "allium")
   }
 
   test("every known release pins a checksum for every target") {
     Release.known.foreach { r =>
-      assertEquals(r.checksums.keySet, Set(Target.LinuxX64, Target.LinuxArm64, Target.MacX64, Target.MacArm64))
+      assertEquals(
+        r.checksums.keySet,
+        Set(Target.LinuxX64, Target.LinuxArm64, Target.MacX64, Target.MacArm64, Target.WindowsX64),
+      )
     }
     assertEquals(Release("3.6.1"), Some(Release.v3_6_1))
   }
@@ -33,19 +60,81 @@ class AlliumCliSuite extends munit.FunSuite {
     Files.readAllBytes(out)
   }
 
+  /** Tests of the system `tar` path; Windows uses `.zip` only. */
+  private def assumeTar(): Unit =
+    assume(!sys.props.getOrElse("os.name", "").toLowerCase.contains("windows"), "tar.gz is not used on Windows")
+
   test("the binary is taken out of a release archive and made executable") {
+    assumeTar()
     val bin = Files.createTempDirectory("allium-cli").resolve("3.0.0/allium")
-    assertEquals(AlliumCli.install(archive("README" -> "hello", "allium" -> "binary"), bin), Right(()))
+    assertEquals(AlliumCli.install(archive("README" -> "hello", "allium" -> "binary"), Target.LinuxX64, bin), Right(()))
     assertEquals(Files.readString(bin), "binary")
     assert(Files.isExecutable(bin))
     assertEquals(Files.list(bin.getParent).count(), 1L)
   }
 
   test("an archive without the binary, or not an archive, leaves no binary") {
+    assumeTar()
     val bin = Files.createTempDirectory("allium-cli").resolve("3.0.0/allium")
-    assertEquals(AlliumCli.install(archive("README" -> "hello"), bin), Left("no allium in the archive"))
-    assert(AlliumCli.install("not a tar".getBytes(US_ASCII), bin).left.exists(_.startsWith("tar cannot unpack")))
+    assertEquals(
+      AlliumCli.install(archive("README" -> "hello"), Target.LinuxX64, bin),
+      Left("no allium in the archive"),
+    )
+    assert(
+      AlliumCli
+        .install("not a tar".getBytes(US_ASCII), Target.LinuxX64, bin)
+        .left
+        .exists(_.startsWith("tar cannot unpack")),
+    )
     assert(!Files.exists(bin))
+    assertEquals(Files.list(bin.getParent).count(), 0L)
+  }
+
+  /** A `.zip` of `files`, as the Windows release archive is. */
+  private def zip(files: (String, String)*): Array[Byte] = {
+    val bytes = new ByteArrayOutputStream
+    val out = new ZipOutputStream(bytes)
+    files.foreach { case (name, text) =>
+      out.putNextEntry(new ZipEntry(name))
+      out.write(text.getBytes(UTF_8))
+      out.closeEntry()
+    }
+    out.close()
+    bytes.toByteArray
+  }
+
+  test("the Windows binary is taken out of a zip archive") {
+    val bin = Files.createTempDirectory("allium-cli").resolve("3.0.0/allium.exe")
+    assertEquals(
+      AlliumCli.install(zip("README" -> "hello", "allium.exe" -> "binary"), Target.WindowsX64, bin),
+      Right(()),
+    )
+    assertEquals(Files.readString(bin), "binary")
+    assert(Files.isExecutable(bin))
+    assertEquals(Files.list(bin.getParent).count(), 1L)
+  }
+
+  test("a zip without the binary, with the binary in a subdirectory, or not a zip, leaves no binary") {
+    val bin = Files.createTempDirectory("allium-cli").resolve("3.0.0/allium.exe")
+    val noBinary = Left("no allium.exe in the archive")
+    assertEquals(AlliumCli.install(zip("README" -> "hello"), Target.WindowsX64, bin), noBinary)
+    assertEquals(AlliumCli.install(zip("bin/allium.exe" -> "binary"), Target.WindowsX64, bin), noBinary)
+    assertEquals(AlliumCli.install("not a zip".getBytes(US_ASCII), Target.WindowsX64, bin), noBinary)
+    assert(!Files.exists(bin))
+    assertEquals(Files.list(bin.getParent).count(), 0L)
+  }
+
+  test("a zip with an entry outside its root is refused and writes nothing (zip-slip)") {
+    val root = Files.createTempDirectory("allium-cli")
+    val bin = root.resolve("3.0.0/allium.exe")
+    List("../allium.exe", "..\\allium.exe", "a/../../allium.exe", "/allium.exe", "C:\\allium.exe").foreach { entry =>
+      assertEquals(
+        AlliumCli.install(zip(entry -> "evil", "allium.exe" -> "binary"), Target.WindowsX64, bin),
+        Left(s"unsafe entry $entry in the archive"),
+      )
+    }
+    assert(!Files.exists(bin))
+    assertEquals(Files.list(root).iterator.asScala.map(_.getFileName.toString).toList, List("3.0.0"))
     assertEquals(Files.list(bin.getParent).count(), 0L)
   }
 
@@ -54,7 +143,7 @@ class AlliumCliSuite extends munit.FunSuite {
     val wrong = Release.latest.copy(checksums = Release.latest.checksums.map { case (t, _) => t -> ("0" * 64) })
     val result = AlliumCli.download(wrong, dir)
     assert(result.left.exists(_.contains("expected 0000")), result)
-    assert(!Files.exists(dir.resolve(wrong.version).resolve("allium")))
+    assert(Files.notExists(dir.resolve(wrong.version)) || Files.list(dir.resolve(wrong.version)).count() == 0L)
   }
 
   test("the pinned release downloads, runs, and reports through stdout even on a non-zero exit") {
