@@ -46,8 +46,9 @@ lazy val circe = (project in file("modules/circe"))
     libraryDependencies ++= List(Dependencies.circeCore, Dependencies.circeJawn),
   )
 
-/** Downloads, verifies and runs the `allium` CLI. No dependencies. */
+/** Downloads, verifies and runs the `allium` CLI. Depends only on `model` (for `orThrow`). */
 lazy val cli = (project in file("modules/cli"))
+  .dependsOn(model)
   .settings(commonSettings)
   .settings(name := "allium-cli")
 
@@ -57,11 +58,9 @@ lazy val coverage = (project in file("modules/coverage"))
   .settings(commonSettings)
   .settings(name := "allium-coverage")
 
-/** The coverage gate in one call: runs `allium plan` and `allium parse` on every spec, reads the data files,
-  * reconciles.
-  */
+/** The gate in one call: plans and parses every spec, reads the data files, reconciles; `allium check` and lint. */
 lazy val gate = (project in file("modules/gate"))
-  .dependsOn(cli % "compile->compile;test->test", circe, coverage)
+  .dependsOn(cli % "compile->compile;test->test", circe, coverage, lint)
   .settings(commonSettings)
   .settings(name := "allium-gate")
 
@@ -94,6 +93,7 @@ lazy val munitModule = (project in file("modules/munit"))
 
 /** ScalaCheck helpers: stateful properties that check an Allium `invariant` after every step. */
 lazy val scalacheckModule = (project in file("modules/scalacheck"))
+  .dependsOn(model)
   .settings(commonSettings)
   .settings(
     name := "allium-scalacheck",

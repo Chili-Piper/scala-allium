@@ -9,22 +9,21 @@ Cross-built for Scala 2.13 and 3.
 
 | Module            | Depends on          | What it does                                                                          |
 |-------------------|---------------------|---------------------------------------------------------------------------------------|
-| `allium-model`    | –                   | Data types: `Obligation`, `Plan`, `Diagnostic`, `Outline`, data file entries          |
+| `allium-model`    | –                   | Data types: `Obligation`, `Plan`, `Diagnostic`, `Outline`, data file entries; `orThrow` |
 | `allium-circe`    | model, circe        | Decodes the JSON of `allium plan/parse/check` and the data files                      |
-| `allium-cli`      | –                   | Downloads a pinned CLI release (SHA-256 verified) and runs it                         |
+| `allium-cli`      | model               | Downloads a pinned CLI release (SHA-256 verified) and runs it                         |
 | `allium-coverage` | model               | Reconciles obligations with test tags. Pure, no I/O                                   |
-| `allium-gate`     | cli, circe, coverage | The coverage gate in one call: plans every spec, reads the data files, reconciles     |
+| `allium-gate`     | cli, circe, coverage, lint | The gate in one call: plans every spec, reads the data files, reconciles; `allium check` and lint |
 | `allium-gherkin`  | coverage, gherkin   | Reads `@obligation:<id>` tags from `.feature` files; bans skip tags                   |
 | `allium-scalatest` | coverage, scalatest | Reads `obligation:<id>` tags from ScalaTest suites (`Suite.tags`)                     |
 | `allium-munit`    | coverage, munit     | Reads `obligation:<id>` tags from munit suites (`munitTests()`)                       |
-| `allium-scalacheck` | scalacheck        | `InvariantProperty`: checks an Allium `invariant` after every step of random operation sequences; `PropertyStep`: runs a property inside a Cucumber step |
+| `allium-scalacheck` | model, scalacheck | `InvariantProperty`: checks an Allium `invariant` after every step of random operation sequences; `PropertyStep`: runs a property inside a Cucumber step |
 | `allium-lint`     | model, circe        | Checks the CLI does not make yet: undeclared `alias/config.param`, fatal warning codes |
 
 ```scala
 libraryDependencies ++= List(
-  "com.chilipiper" %% "allium-gate" % version, // brings allium-cli, allium-circe, allium-coverage and allium-model
+  "com.chilipiper" %% "allium-gate" % version, // brings allium-cli, -circe, -coverage, -lint and -model
   "com.chilipiper" %% "allium-gherkin" % version,
-  "com.chilipiper" %% "allium-lint" % version,
 ).map(_ % Test)
 ```
 
@@ -58,30 +57,43 @@ import java.nio.file.Paths
 import com.chilipiper.allium.cli.{AlliumCli, Release}
 import com.chilipiper.allium.gate.ObligationGate
 import com.chilipiper.allium.gherkin.{Feature, GherkinCoverage}
+import com.chilipiper.allium.model.syntax._
 
 class ObligationCoverageSuite extends munit.FunSuite {
+  private val root = Paths.get(".").toAbsolutePath.normalize
+  private lazy val gate =
+    ObligationGate(AlliumCli.download(Release.latest, root.resolve("target/allium-cli")).orThrow, root)
+
   test("every obligation is covered") {
-    val root = Paths.get(".").toAbsolutePath.normalize
     val features = Feature.readAll(root.resolve("features"), root)
-    val result = AlliumCli
-      .download(Release.latest, root.resolve("target/allium-cli"))
-      .flatMap(
-        ObligationGate(_, root).run(
-          GherkinCoverage.tags(features),
-          features.flatMap(_.problems) ++ GherkinCoverage.skippedScenarios(features),
-        ),
+    val result = gate
+      .run(
+        GherkinCoverage.tags(features),
+        features.flatMap(_.problems) ++ GherkinCoverage.skippedScenarios(features),
       )
-      .fold(e => fail(e.getMessage, e), identity)
+      .orThrow
     assert(result.isClean, result.summary)
+  }
+
+  test("the specs pass allium check and the lint checks") {
+    val problems = gate.lint.orThrow
+    assert(problems.isEmpty, problems.mkString("\n"))
   }
 }
 ```
 
-`ObligationGate(cli, root).run(tags, problems)` runs `allium plan` and `allium parse` on every `*.allium` file in
-`specs/`, adds the obligations of `AnnotationObligations`, reads the data files (a missing file has no entries) and calls
+`gate.run(tags, problems)` runs `allium plan` and `allium parse` on every `*.allium` file in `specs/`, adds the
+obligations of `AnnotationObligations`, reads the data files (a missing file has no entries) and calls
 `Coverage.reconcile`. `problems` are the caller's own (here: unreadable feature files, skipped scenarios); they come
 first. The result is a `Reconciliation`: `isClean` when there is no problem, `summary` for the message (the problems,
-a line per spec, the total line). A spec or data file that cannot be read is an `ObligationGateError`.
+a line per spec, the total line).
+
+`gate.lint` runs `allium check` on `specs/` and returns its failing diagnostics (`AlliumLint.failing`; the fatal warning
+codes are set with `withFatalCodes`), then the undeclared `alias/config.param` references. It is a separate test: a
+spec that the CLI rejects is a different failure than a test that is missing.
+
+A gate runs `allium plan` and `allium parse` once per spec, and `run` and `lint` share the output. Keep one gate for
+the suite (a `lazy val`). A spec or data file that cannot be read is an `ObligationGateError`.
 
 ### Tests other than Gherkin scenarios
 
@@ -188,8 +200,10 @@ Every operation that can fail returns `Either[E, A]`, where `E` is the module's 
   I/O failure as its cause;
 - `allium-scalacheck`: `PropertyFailed`, with the ScalaCheck `Test.Result`.
 
-`cli.plan(root, file).flatMap(AlliumJson.plan)` is an `Either[Exception, Plan]`. In a test, fail with the message and
-keep the cause: `.fold(e => fail(e.getMessage, e), identity)`.
+`cli.plan(root, file).flatMap(AlliumJson.plan)` is an `Either[Exception, Plan]`. In a test, take the value or throw the
+error itself with `orThrow` (`import com.chilipiper.allium.model.syntax._`; in `allium-model`, which every module
+depends on). It is `either.toTry.get` without a partial `get`, which linters (WartRemover `TryPartial`) and reviewers
+reject.
 
 ## Development
 

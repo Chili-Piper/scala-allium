@@ -13,15 +13,15 @@ Origin: the Allium ↔ Gherkin traceability gate of `Chili-Piper/edge-fire-servi
 
 | Module            | Depends on                 | Contents                                                            |
 |-------------------|----------------------------|---------------------------------------------------------------------|
-| `allium-model`    | –                          | Case classes only: `Obligation`, `Plan`, `Outline`, data file entries |
+| `allium-model`    | –                          | Case classes: `Obligation`, `Plan`, `Outline`, data file entries; `syntax.orThrow` |
 | `allium-circe`    | model, circe-core/jawn     | Decoders for `allium plan/parse/check` JSON and the data files      |
-| `allium-cli`      | – (JDK only)               | Download + SHA-256 check + run the CLI                              |
+| `allium-cli`      | model (JDK only otherwise) | Download + SHA-256 check + run the CLI                              |
 | `allium-coverage` | model                      | Pure reconciliation engine                                          |
-| `allium-gate`     | cli, circe, coverage       | The gate in one call (`ObligationGate`): the I/O around `allium-coverage` |
+| `allium-gate`     | cli, circe, coverage, lint | The gate in one call (`ObligationGate`): the I/O around `allium-coverage`; `allium check` + lint |
 | `allium-gherkin`  | coverage, io.cucumber:gherkin | Feature parsing, `@obligation:` tags, skip-tag policy           |
 | `allium-scalatest` | coverage, scalatest       | `obligation:<id>` tags of ScalaTest suites                          |
 | `allium-munit`    | coverage, munit            | `obligation:<id>` tags of munit suites                              |
-| `allium-scalacheck` | scalacheck               | `InvariantProperty`: an invariant checked after every step          |
+| `allium-scalacheck` | model, scalacheck        | `InvariantProperty`: an invariant checked after every step          |
 | `allium-lint`     | model, circe               | Undeclared `alias/config.param`; fatal warning codes                |
 | `examples`        | all (not published)        | The README example, end to end, on a fixture repository             |
 
@@ -43,7 +43,7 @@ calling `allium-cli` from the test itself.
 | Paths in messages (`specs/…`, `features/…`)            | Library, configurable (`Layout`)                                     |
 | `BddSuites` check (every feature dir has a runner)     | Stays in edge-fire (edge's own runner)                               |
 | README glue (list specs, plan + parse, data files, reconcile) | Library (`allium-gate`); test tags and extra problems are inputs, so no Gherkin or test-framework dependency |
-| Errors as `Either[String, _]`                          | One error type per module, an `Exception` (`AlliumCliError`, `AlliumJsonError`, `PropertyFailed`); no shared base type, so no new module dependency |
+| Errors as `Either[String, _]`                          | One error type per module, an `Exception` (`AlliumCliError`, `AlliumJsonError`, `ObligationGateError`, `PropertyFailed`); no shared base type. `orThrow` (in `allium-model`, which every module depends on) keeps call sites short |
 
 ## Not done yet
 

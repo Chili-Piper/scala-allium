@@ -3,6 +3,7 @@ package com.chilipiper.allium.gate
 import com.chilipiper.allium.circe.AlliumJsonError
 import com.chilipiper.allium.cli.{AlliumCli, AlliumCliError, TestCli}
 import com.chilipiper.allium.coverage._
+import com.chilipiper.allium.model.syntax._
 import com.chilipiper.allium.model.{ObligationId, SpecName}
 
 import java.nio.file.{Files, Path}
@@ -56,7 +57,7 @@ class ObligationGateSuite extends munit.FunSuite {
   private def gate(root: Path): ObligationGate = ObligationGate(TestCli.cli, root)
 
   private def run(root: Path, tags: List[Tag] = Nil, problems: List[String] = Nil): Reconciliation =
-    gate(root).run(tags, problems).fold(e => fail(e.getMessage, e), identity)
+    gate(root).run(tags, problems).orThrow
 
   private def tag(id: String): Tag = Tag(name, ObligationId(id), "test")
 
@@ -105,7 +106,7 @@ class ObligationGateSuite extends munit.FunSuite {
     assert(gate(root).run(Nil).left.exists(_.getMessage.startsWith("specs: no .allium spec in ")))
     val layout = Layout.default.copy(specFile = s => s"allium/$s.allium", specsDir = "allium")
     val result =
-      gate(root).withSettings(Settings(layout = layout)).run(Nil).fold(e => fail(e.getMessage, e), identity)
+      gate(root).withSettings(Settings(layout = layout)).run(Nil).orThrow
     assert(result.problems.nonEmpty && result.problems.forall(_.startsWith("allium/001-orders.allium: ")), result)
   }
 
@@ -129,10 +130,70 @@ class ObligationGateSuite extends munit.FunSuite {
     val script = root.resolve("fake-allium")
     Files.writeString(script, "#!/bin/sh\nexit 3\n")
     assert(script.toFile.setExecutable(true))
-    val cli = AlliumCli.at(script).fold(e => fail(e.getMessage, e), identity)
+    val cli = AlliumCli.at(script).orThrow
     val error = ObligationGate(cli, root).run(Nil).swap.getOrElse(fail("expected an error"))
-    assert(error.getMessage.startsWith("specs/001-orders.allium: allium plan: "), error.getMessage)
+    assert(error.getMessage.startsWith("specs/001-orders.allium: allium parse: "), error.getMessage)
     assert(error.getCause.isInstanceOf[AlliumCliError.CommandFailed], error.getCause)
+  }
+
+  repo.test("lint: a clean spec has no problems") { root =>
+    assertEquals(gate(root).lint.orThrow, Nil)
+  }
+
+  repo.test("lint: undeclared config references and error diagnostics, by spec") { root =>
+    write(
+      root,
+      "specs/002-uses.allium",
+      """-- allium: 3
+        |use "./001-orders.allium" as orders
+        |
+        |rule Ship {
+        |    when: Ship(order)
+        |    requires: order.items = orders/config.max_items
+        |    ensures: Done()
+        |}
+        |""".stripMargin,
+    )
+    val problems = gate(root).lint.orThrow
+    assert(
+      problems.contains(
+        "specs/002-uses.allium: orders/config.max_items is not declared in the config block of specs/001-orders.allium",
+      ),
+      problems,
+    )
+
+    write(root, "specs/003-broken.allium", "-- allium: 3\n\ngarbage {{{\n")
+    val broken = gate(root).lint.orThrow
+    assert(broken.exists(_.contains("003-broken.allium")), broken)
+  }
+
+  repo.test("lint: a warning fails only with a fatal code") { root =>
+    write(
+      root,
+      "specs/002-config.allium",
+      """-- allium: 3
+        |
+        |rule Ship {
+        |    when: Ship(order)
+        |    requires: order.items = config.max_items
+        |    ensures: Done()
+        |}
+        |""".stripMargin,
+    )
+    val problems = gate(root).lint.orThrow
+    assert(problems.exists(p => p.contains("002-config.allium") && p.contains("allium.config.undefinedReference")))
+    assertEquals(gate(root).withFatalCodes(Set.empty).lint.orThrow, Nil)
+  }
+
+  repo.test("each spec is planned and parsed once per gate, also across withSettings") { root =>
+    val g = gate(root)
+    val first = g.run(Nil).orThrow
+    assertEquals(g.lint.orThrow, Nil)
+    Files.delete(root.resolve("specs/001-orders.allium"))
+    // Memoized: the spec is gone, the plan is not.
+    assertEquals(g.run(Nil).orThrow, first)
+    assertEquals(g.withSettings(Settings(specOrder = SpecOrder.any)).run(Nil).orThrow, first)
+    assert(gate(root).run(Nil).isLeft)
   }
 
 }
