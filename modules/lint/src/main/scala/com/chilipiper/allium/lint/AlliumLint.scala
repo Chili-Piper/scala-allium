@@ -1,7 +1,9 @@
 package com.chilipiper.allium.lint
 
-import com.chilipiper.allium.model.{CheckReport, Diagnostic, DiagnosticCode, SpecName}
+import com.chilipiper.allium.model._
 import io.circe.Json
+
+import java.nio.file.Paths
 
 /** Checks that the `allium` CLI does not make (yet). */
 object AlliumLint {
@@ -13,23 +15,28 @@ object AlliumLint {
     Set(DiagnosticCode("allium.config.undefinedReference"), DiagnosticCode("allium.use.unresolvedPath"))
 
   /** The diagnostics of `allium check` that fail the gate: every error, and every diagnostic with a fatal code. */
-  def failing(reports: List[CheckReport], fatalCodes: Set[DiagnosticCode] = DefaultFatalCodes): List[Diagnostic] =
-    reports.flatMap(_.diagnostics).filter(d => d.isError || d.code.exists(fatalCodes.contains))
+  def failing(reports: List[CheckReport], fatalCodes: Set[DiagnosticCode] = DefaultFatalCodes): List[Problem] =
+    reports.flatMap { r =>
+      r.diagnostics.filter(d => d.isError || d.code.exists(fatalCodes.contains)).map { d =>
+        val file = d.location.flatMap(_.file).orElse(r.specFile).getOrElse("")
+        Problem.SpecDiagnostic(SourceLocation.File(Paths.get(file), d.location.flatMap(_.line)), d)
+      }
+    }
 
   /** Every `alias/config.param` in the `allium parse` AST of `spec` whose `param` the `config` block of the aliased
     * spec does not declare. The CLI checks only the alias (https://github.com/juxt/allium-tools/issues/135).
     *
     * @param astOf
     *   the `allium parse` AST of another spec, by name; a `use` target without an AST is not checked
-    * @param specFile
-    *   the path of a spec, for messages
+    * @param layout
+    *   where the spec files are, for messages
     */
   def undeclaredConfigReferences(
       spec: SpecName,
       ast: Json,
       astOf: SpecName => Option[Json],
-      specFile: SpecName => String = s => s"specs/$s.allium",
-  ): List[String] = {
+      layout: Layout = Layout.default,
+  ): List[Problem] = {
     def declarations(j: Json): List[Json] =
       j.hcursor.downField("module").downField("declarations").values.toList.flatten
     val aliases: Map[String, SpecName] =
@@ -68,7 +75,14 @@ object AlliumLint {
         target <- aliases.get(alias)
         declared <- params(target)
         if !declared.contains(param)
-      } yield s"${specFile(spec)}: $alias/config.$param is not declared in the config block of ${specFile(target)}"
+      } yield Problem.UndeclaredConfigReference(
+        spec,
+        layout.specFile(spec),
+        alias,
+        param,
+        target,
+        layout.specFile(target),
+      )
     }.distinct
   }
 

@@ -1,7 +1,6 @@
 package com.chilipiper.allium.scalatest
 
-import com.chilipiper.allium.coverage.Tag
-import com.chilipiper.allium.model.{ObligationId, SpecName}
+import com.chilipiper.allium.model.{ObligationId, SourceLocation, SpecName, Tag}
 import org.scalatest.Suite
 
 /** Reads the obligations that ScalaTest tests cover, so unit and property tests count toward the gate.
@@ -17,12 +16,12 @@ object ScalaTestCoverage {
   val DefaultPrefix: String = "obligation:"
 
   /** The tags of the tests of `suite` and of its nested suites, as obligations of `spec`. */
-  def tags(spec: SpecName, suite: Suite, prefix: String = DefaultPrefix): List[Tag] =
+  def tags(suite: Suite, spec: SpecName, prefix: String = DefaultPrefix): List[Tag] =
     all(suite).flatMap { s =>
       s.tags.toList.sortBy(_._1).flatMap { case (test, names) =>
         names.toList.sorted.collect {
           case name if name.startsWith(prefix) =>
-            Tag(spec, ObligationId(name.drop(prefix.length)), s"${s.suiteName}: $test")
+            Tag(spec, ObligationId(name.drop(prefix.length)), name, SourceLocation.Test(s.suiteName, test))
         }
       }
     }

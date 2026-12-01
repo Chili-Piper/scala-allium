@@ -13,7 +13,7 @@ Origin: the Allium ↔ Gherkin traceability gate of `Chili-Piper/edge-fire-servi
 
 | Module            | Depends on                 | Contents                                                            |
 |-------------------|----------------------------|---------------------------------------------------------------------|
-| `allium-model`    | –                          | Case classes: `Obligation`, `Plan`, `Outline`, data file entries; `syntax.orThrow` |
+| `allium-model`    | –                          | Case classes: `Obligation`, `Plan`, `Outline`, `Problem`, `Tag`, `Layout`, data file entries; `syntax.orThrow` |
 | `allium-circe`    | model, circe-core/jawn     | Decoders for `allium plan/parse/check` JSON and the data files      |
 | `allium-cli`      | model (JDK only otherwise) | Download + SHA-256 check + run the CLI                              |
 | `allium-coverage` | model                      | Pure reconciliation engine                                          |
@@ -40,7 +40,10 @@ calling `allium-cli` from the test itself.
 | Skip-tag ban (`@wip`, `@ignore`, …)                    | Library, configurable (`GherkinCoverage.skippedScenarios`)           |
 | Fatal warning codes                                    | Library, configurable (`AlliumLint.failing`)                         |
 | "Later spec" = higher `NNN-` prefix                    | Library, configurable (`SpecOrder`)                                  |
-| Paths in messages (`specs/…`, `features/…`)            | Library, configurable (`Layout`)                                     |
+| Paths (`specs/…`, `features/…`, data files)            | Library, configurable (`Layout` in `allium-model`, typed `Path`s; a spec file is always `<specsDir>/<spec>.allium`); shown with `/` on every platform |
+| Problems as `List[String]`                             | One sealed `Problem` in `allium-model`, a case per kind with its spec, obligation, construct and `SourceLocation`; every module (coverage, gherkin, lint, gate) returns it |
+| Tag prefix in `Settings`                               | Removed: each `Tag` carries its label and location; each tag source has its own prefix |
+| Options and config                                     | Plain case classes with defaults (`ObligationGate`, `Layout`, `Settings`, `Exclusions`); no binary-compatibility machinery before 1.0 |
 | `BddSuites` check (every feature dir has a runner)     | Stays in edge-fire (edge's own runner)                               |
 | README glue (list specs, plan + parse, data files, reconcile) | Library (`allium-gate`); test tags and extra problems are inputs, so no Gherkin or test-framework dependency |
 | Errors as `Either[String, _]`                          | One error type per module, an `Exception` (`AlliumCliError`, `AlliumJsonError`, `ObligationGateError`, `PropertyFailed`); no shared base type. `orThrow` (in `allium-model`, which every module depends on) keeps call sites short |

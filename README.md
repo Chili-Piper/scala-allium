@@ -9,7 +9,7 @@ Cross-built for Scala 2.13 and 3.
 
 | Module            | Depends on          | What it does                                                                          |
 |-------------------|---------------------|---------------------------------------------------------------------------------------|
-| `allium-model`    | –                   | Data types: `Obligation`, `Plan`, `Diagnostic`, `Outline`, data file entries; `orThrow` |
+| `allium-model`    | –                   | Data types: `Obligation`, `Plan`, `Diagnostic`, `Problem`, `Tag`, `Layout`, data file entries; `orThrow` |
 | `allium-circe`    | model, circe        | Decodes the JSON of `allium plan/parse/check` and the data files                      |
 | `allium-cli`      | model               | Downloads a pinned CLI release (SHA-256 verified) and runs it                         |
 | `allium-coverage` | model               | Reconciles obligations with test tags. Pure, no I/O                                   |
@@ -33,12 +33,18 @@ Which kind of test fits which Allium construct (BDD, property, unit, boundary, s
 
 Each obligation ends in exactly one status:
 
-- **covered**: a test of its spec carries the tag `@obligation:<id>`;
+- **covered**: a test of its spec carries the tag of the obligation: `@obligation:<id>` on a Gherkin scenario,
+  `obligation:<id>` on a munit or ScalaTest test;
 - **superseded**: its construct is listed in `specs/plan/superseded.json`;
 - **out of scope**: it is listed in `specs/plan/out-of-scope.json`;
+- **pending**: it is listed in `specs/plan/pending.json` (a known gap, reported but not a problem);
 - **missing**: none of the above. This is a problem.
 
-A tag that names no obligation, and a stale entry in a data file, are problems too.
+A tag that names no obligation, and a stale entry in a data file, are problems too. Problems are values of the sealed
+`Problem` (`allium-model`), one case per kind (`MissingObligation`, `UnknownObligation`, `InvalidEntry`,
+`SkippedScenario`, `SpecDiagnostic`, …) with the spec, obligation, construct and `SourceLocation` (file and line, or
+suite and test) it is about. Filter, group and count them by case; `show` is the message. A missing obligation names
+both tag forms, since the gate cannot know which framework will test it.
 
 `allium plan` has no obligation for a surface `@guarantee` or a contract `@invariant`. `AnnotationObligations.add`
 (called by the gate) derives them from `allium parse`: `surface-guarantee.<Surface>.<Name>` and `contract-invariant.<Contract>.<Name>`
@@ -65,35 +71,47 @@ class ObligationCoverageSuite extends munit.FunSuite {
     ObligationGate(AlliumCli.download(Release.latest, root.resolve("target/allium-cli")).orThrow, root)
 
   test("every obligation is covered") {
-    val features = Feature.readAll(root.resolve("features"), root)
-    val result = gate
-      .run(
-        GherkinCoverage.tags(features),
-        features.flatMap(_.problems) ++ GherkinCoverage.skippedScenarios(features),
-      )
-      .orThrow
+    val features = Feature.readAll(root.resolve(gate.layout.featuresDir), root)
+    val result = gate.run(GherkinCoverage.tags(features), GherkinCoverage.problems(features)).orThrow
     assert(result.isClean, result.summary)
   }
 
   test("the specs pass allium check and the lint checks") {
     val problems = gate.lint.orThrow
-    assert(problems.isEmpty, problems.mkString("\n"))
+    assert(problems.isEmpty, problems.map(_.show).mkString("\n"))
   }
 }
 ```
 
 `gate.run(tags, problems)` runs `allium plan` and `allium parse` on every `*.allium` file in `specs/`, adds the
-obligations of `AnnotationObligations`, reads the data files (a missing file has no entries) and calls
-`Coverage.reconcile`. `problems` are the caller's own (here: unreadable feature files, skipped scenarios); they come
-first. The result is a `Reconciliation`: `isClean` when there is no problem, `summary` for the message (the problems,
-a line per spec, the total line).
+obligations of `AnnotationObligations`, reads the data files (`gate.exclusions`; a missing file has no entries) and
+calls `Coverage.reconcile`. `problems` are the caller's own (here: unreadable feature files and skipped scenarios,
+`GherkinCoverage.problems`); they come first. The result is a `Reconciliation`: `isClean` when there is no problem,
+`reportLines` (a line per spec, then the total line) and `summary` (the problems, then the report lines) for messages.
 
-`gate.lint` runs `allium check` on `specs/` and returns its failing diagnostics (`AlliumLint.failing`; the fatal warning
-codes are set with `withFatalCodes`), then the undeclared `alias/config.param` references. It is a separate test: a
-spec that the CLI rejects is a different failure than a test that is missing.
+`gate.lint` runs `allium check` on `specs/` and returns its failing diagnostics (`AlliumLint.failing`: errors, and the
+warning codes in `fatalCodes`), then the undeclared `alias/config.param` references. It is a separate test: a spec that
+the CLI rejects is a different failure than a test that is missing.
 
-A gate runs `allium plan` and `allium parse` once per spec, and `run` and `lint` share the output. Keep one gate for
-the suite (a `lazy val`). A spec or data file that cannot be read is an `ObligationGateError`.
+A gate runs `allium plan` and `allium parse` once per spec, and `run` and `lint` share the output (a `copy` of the gate
+starts afresh). Keep one gate for the suite (a `lazy val`). A spec or data file that cannot be read is an
+`ObligationGateError`.
+
+`ObligationGate` is a case class; its options have defaults:
+
+```scala
+ObligationGate(
+  cli,
+  root,
+  layout = Layout(featuresDir = Paths.get("app/src/test/resources/features")), // Layout.default otherwise
+  specOrder = SpecOrder.numericPrefix, // which specs are "later": `002-x` after `001-y`
+  fatalCodes = AlliumLint.DefaultFatalCodes, // the warning codes that `lint` reports
+)
+```
+
+`Layout` (`allium-model`) holds the paths relative to `root`, as `Path`: `specsDir` (`specs`; the spec files are
+`<specsDir>/<spec>.allium`), `featuresDir` (`features`; one directory per spec) and the three data files
+(`specs/plan/*.json`). Paths in messages use `/` on every platform.
 
 ### Tests other than Gherkin scenarios
 
@@ -108,9 +126,12 @@ test("hash is lowercase hex".tag(new munit.Tag("obligation:contract-invariant.Cr
 
 val tags =
   GherkinCoverage.tags(features) ++
-    ScalaTestCoverage.tags(SpecName("001-auth"), new CryptoOpsSuite) ++
-    MunitCoverage.tags(SpecName("001-auth"), new TokenStoreSuite)
+    ScalaTestCoverage.tags(new CryptoOpsSuite, SpecName("001-auth")) ++
+    MunitCoverage.tags(new TokenStoreSuite, SpecName("001-auth"))
 ```
+
+Every tag source takes the tests, then the spec (`specOf` for Gherkin, which reads it from the directory), then the
+`prefix`. A `Tag` keeps its label as written and its `SourceLocation`, so a message about it shows both.
 
 A top-level `invariant` must hold after every state-changing rule; `allium-scalacheck` checks that on random sequences
 of operations, each generated from the current state:
@@ -131,7 +152,8 @@ Prefer Gherkin scenarios for every obligation, properties included: a "for any �
 
 ### Data files
 
-Both files are JSON arrays, decoded by `AlliumJson.outOfScope` and `AlliumJson.superseded`. An unknown field is an
+The files are JSON arrays, decoded by `AlliumJson.outOfScope`, `AlliumJson.superseded` and `AlliumJson.pending`, and
+read together by `gate.exclusions` into one `Exclusions` value. An unknown field is an
 error, so a typo does not silently change an entry.
 
 `specs/plan/out-of-scope.json`: an obligation of a spec, or a category (the id up to its first dot) of one spec or,
@@ -161,8 +183,7 @@ spec are not read: this file is the only record of what is superseded.
 
 `specs/plan/pending.json` (optional): known gaps. A pending obligation is reported (`pending: N` in the report line)
 but does not fail the gate, so a stricter gate can be adopted before every gap is closed. An entry that is covered,
-out of scope, superseded or not in the plan is a problem, so the list only shrinks. The gate reads it; with
-`Coverage.reconcile`, pass it as the last argument (decoded by `AlliumJson.pending`).
+out of scope, superseded or not in the plan is a problem, so the list only shrinks.
 
 ```json
 [
@@ -170,14 +191,11 @@ out of scope, superseded or not in the plan is a problem, so the list only shrin
 ]
 ```
 
-### Settings
+### Without the gate
 
-`Coverage.reconcile` takes `Settings`, and so does the gate (`ObligationGate(cli, root).withSettings(settings)`):
-
-- `layout`: the paths in messages (spec files, test directories, data files); the gate also reads the data files and
-  the specs directory (`specsDir`, default `specs`) of the layout;
-- `specOrder`: which specs are "later" (default: by the number the spec name starts with, `002-x` after `001-y`);
-- `tagPrefix`: default `@obligation:`.
+`Coverage.reconcile(plans, tags, exclusions, settings)` is the pure step under the gate: `allium-coverage` does no I/O.
+`Settings(layout, specOrder)` defaults to `Settings.default`, `Exclusions(outOfScope, superseded, pending)` to
+`Exclusions.none`.
 
 ## Allium CLI
 

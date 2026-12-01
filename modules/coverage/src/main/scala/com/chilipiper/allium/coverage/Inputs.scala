@@ -6,21 +6,15 @@ import com.chilipiper.allium.model._
 final case class SpecPlan(spec: SpecName, plan: Plan) {
   lazy val byId: Map[ObligationId, Obligation] = plan.obligations.map(o => o.id -> o).toMap
   lazy val constructs: Set[ConstructName] = plan.obligations.map(_.construct).toSet
-
-  def show(o: Obligation): String =
-    s"${o.id} — ${o.description}" + o.expression.fold("")(e => s" [${SpecPlan.shorten(e)}]")
 }
 
-object SpecPlan {
-  private val MaxLength = 160
+/** The entries of the data files: out of scope, superseded and pending (known gaps). */
+final case class Exclusions(
+    outOfScope: List[OutOfScope] = Nil,
+    superseded: List[Supersession] = Nil,
+    pending: List[Pending] = Nil,
+)
 
-  private def shorten(text: String): String =
-    if (text.length <= MaxLength) text else text.take(MaxLength - 1) + "…"
+object Exclusions {
+  val none: Exclusions = Exclusions()
 }
-
-/** A reference from a test to an obligation, for example the `@obligation:<id>` tag of a Gherkin scenario.
-  *
-  * @param where
-  *   where the test is, for messages (`path:line`)
-  */
-final case class Tag(spec: SpecName, id: ObligationId, where: String)

@@ -138,7 +138,9 @@ reads tags from the test framework's own model of the tests; scala-allium never 
 | `allium-munit` | Exists | `Tag("obligation:<id>")` on a test (`Test.tags`) | munit unit, integration and property tests |
 | `allium-scalacheck` | Exists | – | `InvariantProperty`: random operation sequences, each operation generated from the current state, the invariant checked after every step. `PropertyCheck.run`: run a property inside a Cucumber step (or any test) and get the verdict as a value. Not a tag source: properties run inside a scenario, a ScalaTest or a munit test and are tagged there |
 
-All sources produce the same `Coverage` input, so one project can mix them. Prefer one: Gherkin.
+All sources produce the same `Tag` values, with the same parameters (the tests, the spec, the prefix), so one project
+can mix them. A tag keeps its label as written and its `SourceLocation` (file and line for Gherkin, suite and test for
+munit and ScalaTest), so messages show the tag the way the test wrote it. Prefer one source: Gherkin.
 
 ## Constructs without a plan obligation
 

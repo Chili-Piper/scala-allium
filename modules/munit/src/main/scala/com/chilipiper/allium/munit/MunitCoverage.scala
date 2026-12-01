@@ -1,7 +1,6 @@
 package com.chilipiper.allium.munit
 
-import com.chilipiper.allium.coverage.Tag
-import com.chilipiper.allium.model.{ObligationId, SpecName}
+import com.chilipiper.allium.model.{ObligationId, SourceLocation, SpecName, Tag}
 
 /** Reads the obligations that munit tests cover, so unit and property tests count toward the gate.
   *
@@ -16,11 +15,11 @@ object MunitCoverage {
   val DefaultPrefix: String = "obligation:"
 
   /** The tags of the tests of `suite`, as obligations of `spec`. */
-  def tags(spec: SpecName, suite: _root_.munit.Suite, prefix: String = DefaultPrefix): List[Tag] =
+  def tags(suite: _root_.munit.Suite, spec: SpecName, prefix: String = DefaultPrefix): List[Tag] =
     suite.munitTests().toList.flatMap { t =>
       t.tags.toList.map(_.value).sorted.collect {
         case name if name.startsWith(prefix) =>
-          Tag(spec, ObligationId(name.drop(prefix.length)), s"${suite.getClass.getName}: ${t.name}")
+          Tag(spec, ObligationId(name.drop(prefix.length)), name, SourceLocation.Test(suite.getClass.getName, t.name))
       }
     }
 

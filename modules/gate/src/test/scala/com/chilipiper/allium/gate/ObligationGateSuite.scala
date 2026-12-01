@@ -3,10 +3,10 @@ package com.chilipiper.allium.gate
 import com.chilipiper.allium.circe.AlliumJsonError
 import com.chilipiper.allium.cli.{AlliumCli, AlliumCliError, TestCli}
 import com.chilipiper.allium.coverage._
+import com.chilipiper.allium.model._
 import com.chilipiper.allium.model.syntax._
-import com.chilipiper.allium.model.{ObligationId, SpecName}
 
-import java.nio.file.{Files, Path}
+import java.nio.file.{Files, Path, Paths}
 import scala.jdk.CollectionConverters._
 
 /** The gate with the pinned CLI on small repositories in a temporary directory. */
@@ -56,12 +56,14 @@ class ObligationGateSuite extends munit.FunSuite {
 
   private def gate(root: Path): ObligationGate = ObligationGate(TestCli.cli, root)
 
-  private def run(root: Path, tags: List[Tag] = Nil, problems: List[String] = Nil): Reconciliation =
+  private def run(root: Path, tags: List[Tag] = Nil, problems: List[Problem] = Nil): Reconciliation =
     gate(root).run(tags, problems).orThrow
 
-  private def tag(id: String): Tag = Tag(name, ObligationId(id), "test")
+  private def tag(id: String): Tag = Tag(name, ObligationId(id), s"obligation:$id", SourceLocation.Test("Suite", id))
 
-  private def ids(r: Reconciliation): List[String] = r.reports.flatMap(_.statuses.map(_._1.id.value))
+  private def ids(r: Reconciliation): List[String] = r.reports.flatMap(_.obligations.map(_.obligation.id.value))
+
+  private def shown(ps: List[Problem]): List[String] = ps.map(_.show)
 
   repo.test("without tags every obligation is missing; with them the gate is clean") { root =>
     val bare = run(root)
@@ -70,7 +72,8 @@ class ObligationGateSuite extends munit.FunSuite {
     assert(ids(bare).contains("surface-guarantee.Checkout.OneOrderPerPlacement"), ids(bare))
     assert(!bare.isClean)
     assertEquals(bare.problems.size, ids(bare).size, bare.summary)
-    assert(bare.problems.forall(_.startsWith("specs/001-orders.allium: ")), bare.problems)
+    assert(bare.problems.forall(_.isInstanceOf[Problem.MissingObligation]), bare.problems)
+    assert(shown(bare.problems).forall(_.startsWith("specs/001-orders.allium: ")), bare.problems)
 
     val covered = run(root, ids(bare).map(tag))
     assert(covered.isClean, covered.summary)
@@ -95,8 +98,10 @@ class ObligationGateSuite extends munit.FunSuite {
       "specs/plan/pending.json",
       """[{ "spec": "001-orders", "obligation": "rule-success.PlaceOrder", "reason": "later" }]""",
     )
-    val pending = run(root, rest.filterNot(_ == "rule-success.PlaceOrder").map(tag), List("features/x.feature: bad"))
-    assertEquals(pending.problems, List("features/x.feature: bad"))
+    val own = Problem.Custom(SourceLocation.File(Paths.get("features", "x.feature")), "bad")
+    val pending = run(root, rest.filterNot(_ == "rule-success.PlaceOrder").map(tag), List(own))
+    assertEquals(pending.problems, List(own))
+    assertEquals(gate(root).exclusions.orThrow.pending.map(_.obligation.value), List("rule-success.PlaceOrder"))
     assertEquals(pending.reports.head.pending, 1)
     assert(pending.summary.startsWith("features/x.feature: bad\n001-orders: "), pending.summary)
   }
@@ -104,10 +109,11 @@ class ObligationGateSuite extends munit.FunSuite {
   repo.test("the specs directory comes from the layout") { root =>
     Files.move(root.resolve("specs"), root.resolve("allium"))
     assert(gate(root).run(Nil).left.exists(_.getMessage.startsWith("specs: no .allium spec in ")))
-    val layout = Layout.default.copy(specFile = s => s"allium/$s.allium", specsDir = "allium")
-    val result =
-      gate(root).withSettings(Settings(layout = layout)).run(Nil).orThrow
-    assert(result.problems.nonEmpty && result.problems.forall(_.startsWith("allium/001-orders.allium: ")), result)
+    val result = gate(root).copy(layout = Layout(specsDir = Paths.get("allium"))).run(Nil).orThrow
+    assert(
+      result.problems.nonEmpty && shown(result.problems).forall(_.startsWith("allium/001-orders.allium: ")),
+      result,
+    )
   }
 
   repo.test("an invalid data file is an error that names it") { root =>
@@ -122,7 +128,14 @@ class ObligationGateSuite extends munit.FunSuite {
     Files.createDirectory(root.resolve("specs/003-dir.allium"))
     val result = run(root)
     assertEquals(result.reports.map(_.spec.value), List("001-orders", "002-broken"))
-    assert(result.problems.exists(_.startsWith("specs/002-broken.allium: allium plan: ")), result.summary)
+    assert(
+      result.problems.exists {
+        case Problem.SpecDiagnostic(SourceLocation.File(file, _), d) =>
+          file == Paths.get("specs", "002-broken.allium") && d.isError
+        case _ => false
+      },
+      result.summary,
+    )
   }
 
   repo.test("a CLI that prints nothing is an error that names the spec") { root =>
@@ -156,7 +169,7 @@ class ObligationGateSuite extends munit.FunSuite {
     )
     val problems = gate(root).lint.orThrow
     assert(
-      problems.contains(
+      shown(problems).contains(
         "specs/002-uses.allium: orders/config.max_items is not declared in the config block of specs/001-orders.allium",
       ),
       problems,
@@ -164,7 +177,7 @@ class ObligationGateSuite extends munit.FunSuite {
 
     write(root, "specs/003-broken.allium", "-- allium: 3\n\ngarbage {{{\n")
     val broken = gate(root).lint.orThrow
-    assert(broken.exists(_.contains("003-broken.allium")), broken)
+    assert(shown(broken).exists(_.startsWith("specs/003-broken.allium:")), broken)
   }
 
   repo.test("lint: a warning fails only with a fatal code") { root =>
@@ -181,18 +194,25 @@ class ObligationGateSuite extends munit.FunSuite {
         |""".stripMargin,
     )
     val problems = gate(root).lint.orThrow
-    assert(problems.exists(p => p.contains("002-config.allium") && p.contains("allium.config.undefinedReference")))
-    assertEquals(gate(root).withFatalCodes(Set.empty).lint.orThrow, Nil)
+    val code = DiagnosticCode("allium.config.undefinedReference")
+    assert(
+      problems.exists {
+        case Problem.SpecDiagnostic(_, d) => d.code.contains(code)
+        case _                            => false
+      },
+      problems,
+    )
+    assertEquals(gate(root).copy(fatalCodes = Set.empty).lint.orThrow, Nil)
   }
 
-  repo.test("each spec is planned and parsed once per gate, also across withSettings") { root =>
+  repo.test("each spec is planned and parsed once per gate") { root =>
     val g = gate(root)
     val first = g.run(Nil).orThrow
     assertEquals(g.lint.orThrow, Nil)
     Files.delete(root.resolve("specs/001-orders.allium"))
     // Memoized: the spec is gone, the plan is not.
     assertEquals(g.run(Nil).orThrow, first)
-    assertEquals(g.withSettings(Settings(specOrder = SpecOrder.any)).run(Nil).orThrow, first)
+    assert(g.copy(specOrder = SpecOrder.any).run(Nil).isLeft)
     assert(gate(root).run(Nil).isLeft)
   }
 

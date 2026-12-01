@@ -1,7 +1,6 @@
 package com.chilipiper.allium.scalatest
 
-import com.chilipiper.allium.coverage.Tag
-import com.chilipiper.allium.model.{ObligationId, SpecName}
+import com.chilipiper.allium.model.{ObligationId, SourceLocation, SpecName, Tag}
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.{Suites, Tag => STag}
 
@@ -23,12 +22,13 @@ class ScalaTestCoverageSuite extends munit.FunSuite {
   test("an obligation:<id> tag of a test is a Tag of the spec; other tags are ignored and nothing runs") {
     val suite = new Hashing
     assertEquals(
-      ScalaTestCoverage.tags(spec, suite),
+      ScalaTestCoverage.tags(suite, spec),
       List(
         Tag(
           spec,
           ObligationId("contract-invariant.CryptoOps.HashDefinition"),
-          s"${suite.suiteName}: hash is lowercase hex",
+          "obligation:contract-invariant.CryptoOps.HashDefinition",
+          SourceLocation.Test(suite.suiteName, "hash is lowercase hex"),
         ),
       ),
     )
@@ -36,7 +36,7 @@ class ScalaTestCoverageSuite extends munit.FunSuite {
 
   test("several tags of one test, and nested suites, all count") {
     assertEquals(
-      ScalaTestCoverage.tags(spec, new Suites(new Hashing, new Rules)).map(_.id.value),
+      ScalaTestCoverage.tags(new Suites(new Hashing, new Rules), spec).map(_.id.value),
       List(
         "contract-invariant.CryptoOps.HashDefinition",
         "rule-failure.Refresh.3",
@@ -47,6 +47,6 @@ class ScalaTestCoverageSuite extends munit.FunSuite {
 
   test("another prefix") {
     class Custom extends AnyFunSuite { test("t", STag("covers:rule-success.R"))(()) }
-    assertEquals(ScalaTestCoverage.tags(spec, new Custom, "covers:").map(_.id.value), List("rule-success.R"))
+    assertEquals(ScalaTestCoverage.tags(new Custom, spec, "covers:").map(_.id.value), List("rule-success.R"))
   }
 }

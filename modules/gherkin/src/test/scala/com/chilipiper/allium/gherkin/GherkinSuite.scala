@@ -1,11 +1,13 @@
 package com.chilipiper.allium.gherkin
 
-import com.chilipiper.allium.coverage.Tag
-import com.chilipiper.allium.model.{ObligationId, SpecName}
+import com.chilipiper.allium.model.{ObligationId, Problem, SourceLocation, SpecName, Tag}
+
+import java.nio.file.Paths
 
 class GherkinSuite extends munit.FunSuite {
 
-  private def feature(text: String): Feature = Feature.parse("features/001-x/y.feature", text.stripMargin)
+  private def feature(text: String): Feature =
+    Feature.parse(Paths.get("features", "001-x", "y.feature"), text.stripMargin)
 
   private def tagsOf(f: Feature, scenario: String): List[String] =
     f.scenarios.find(_.name == scenario).map(_.tags).getOrElse(fail(s"no scenario '$scenario' in ${f.scenarios}"))
@@ -108,8 +110,14 @@ class GherkinSuite extends munit.FunSuite {
         |
         |Feature: a second feature in the same file
         |""")
-    assert(f.problems.nonEmpty)
-    assert(feature("").problems.nonEmpty)
+    f.problems match {
+      case List(Problem.FeatureParseError(SourceLocation.File(path, Some(6)), message)) =>
+        assertEquals(path, Paths.get("features", "001-x", "y.feature"))
+        assert(message.contains("Feature"), message)
+      case other => fail(s"expected one parse error on line 6, got $other")
+    }
+    assertEquals(feature("").problems.map(_.show), List("features/001-x/y.feature: no Feature"))
+    assertEquals(GherkinCoverage.problems(List(f)), f.problems)
   }
 
   test("the @obligation tags of a feature belong to the spec of its directory") {
@@ -121,10 +129,21 @@ class GherkinSuite extends munit.FunSuite {
         |""")
     assertEquals(
       GherkinCoverage.tags(List(f)),
-      List(Tag(SpecName("001-x"), ObligationId("rule-success.R"), "features/001-x/y.feature:4")),
+      List(
+        Tag(
+          SpecName("001-x"),
+          ObligationId("rule-success.R"),
+          "@obligation:rule-success.R",
+          SourceLocation.File(Paths.get("features", "001-x", "y.feature"), Some(4)),
+        ),
+      ),
+    )
+    assertEquals(
+      GherkinCoverage.tags(List(f)).map(_.show),
+      List("features/001-x/y.feature:4: @obligation:rule-success.R"),
     )
     assertEquals(GherkinCoverage.tags(List(f), _ => None), Nil)
-    assertEquals(GherkinCoverage.tags(List(f), tagPrefix = "@ob:"), Nil)
+    assertEquals(GherkinCoverage.tags(List(f), prefix = "@ob:"), Nil)
   }
 
   test("a scenario behind a skip tag is a problem") {
@@ -134,7 +153,11 @@ class GherkinSuite extends munit.FunSuite {
         |  Scenario: parked
         |    Given something
         |""")
-    assertEquals(GherkinCoverage.skippedScenarios(List(f)), List("features/001-x/y.feature:4: 'parked' is tagged @WIP"))
+    assertEquals(
+      GherkinCoverage.skippedScenarios(List(f)).map(_.show),
+      List("features/001-x/y.feature:4: 'parked' is tagged @WIP"),
+    )
+    assertEquals(GherkinCoverage.problems(List(f)).map(_.productPrefix), List("SkippedScenario"))
     assertEquals(GherkinCoverage.skippedScenarios(List(f), skipTags = Set.empty), Nil)
   }
 

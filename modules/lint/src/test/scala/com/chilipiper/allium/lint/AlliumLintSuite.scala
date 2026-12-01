@@ -6,6 +6,8 @@ import com.chilipiper.allium.model._
 import com.chilipiper.allium.model.syntax._
 import io.circe.Json
 
+import java.nio.file.Paths
+
 class AlliumLintSuite extends munit.FunSuite {
 
   private def ast(text: String): Json =
@@ -25,9 +27,26 @@ class AlliumLintSuite extends munit.FunSuite {
         |}
         |""".stripMargin,
     )
+    val problems = AlliumLint.undeclaredConfigReferences(SpecName("b"), b, Map(SpecName("a") -> a).get)
     assertEquals(
-      AlliumLint.undeclaredConfigReferences(SpecName("b"), b, Map(SpecName("a") -> a).get),
+      problems.map(_.show),
       List("specs/b.allium: a/config.isuer is not declared in the config block of specs/a.allium"),
+    )
+    problems match {
+      case List(p: Problem.UndeclaredConfigReference) =>
+        assertEquals((p.alias, p.param, p.target), ("a", "isuer", SpecName("a")))
+      case other => fail(s"expected one undeclared reference, got $other")
+    }
+    assertEquals(
+      AlliumLint
+        .undeclaredConfigReferences(
+          SpecName("b"),
+          b,
+          Map(SpecName("a") -> a).get,
+          Layout(specsDir = Paths.get("allium")),
+        )
+        .map(_.show),
+      List("allium/b.allium: a/config.isuer is not declared in the config block of allium/a.allium"),
     )
     assertEquals(AlliumLint.undeclaredConfigReferences(SpecName("b"), b, _ => None), Nil)
   }
@@ -46,6 +65,7 @@ class AlliumLintSuite extends munit.FunSuite {
       ),
     )
     assertEquals(AlliumLint.failing(reports).size, 3)
+    assertEquals(AlliumLint.failing(reports).head.show, "specs/a.allium: m")
     assertEquals(AlliumLint.failing(reports, fatalCodes = Set.empty).size, 1)
   }
 

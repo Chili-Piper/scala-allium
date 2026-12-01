@@ -71,8 +71,9 @@ class AnnotationObligationsSuite extends munit.FunSuite {
 
   test("a missing guarantee is missing; a tagged one is covered") {
     val plan = SpecPlan(SpecName("001-a"), AnnotationObligations.add(Plan(Nil, Nil), outline))
-    val tag = Tag(SpecName("001-a"), ObligationId("surface-guarantee.OAuthDiscovery.ReadOnly"), "a.feature:3")
-    val result = Coverage.reconcile(List(plan), List(tag), Nil, Nil)
+    val id = "surface-guarantee.OAuthDiscovery.ReadOnly"
+    val tag = Tag(SpecName("001-a"), ObligationId(id), s"@obligation:$id", SourceLocation.Test("Suite", "t"))
+    val result = Coverage.reconcile(List(plan), List(tag))
     assertEquals(result.reports.map(r => (r.covered, r.missing)), List((1, 2)))
   }
 }
