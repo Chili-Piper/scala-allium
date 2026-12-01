@@ -111,6 +111,8 @@ lazy val munitModule = (project in file("modules/munit"))
   .settings(
     name := "allium-munit",
     description := "Reads obligation:<id> markers from munit suites.",
+    // Provided only: the Test entry of commonSettings would make the POM scope `test`.
+    libraryDependencies ~= (_.filterNot(_.name == "munit")),
     libraryDependencies += Dependencies.munitCompile % Provided,
   )
 
@@ -121,7 +123,7 @@ lazy val scalacheckModule = (project in file("modules/scalacheck"))
   .settings(
     name := "allium-scalacheck",
     description := "ScalaCheck helpers: stateful properties that check an Allium invariant after every step.",
-    libraryDependencies += Dependencies.scalacheck,
+    libraryDependencies += Dependencies.scalacheck % Provided,
   )
 
 /** Checks that the `allium` CLI does not make yet, on the typed `allium parse` result and `allium check` diagnostics.

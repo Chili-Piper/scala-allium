@@ -75,11 +75,17 @@ object Layout {
   * example `@obligation:rule-success.R` on a Gherkin scenario.
   *
   * @param prefix
-  *   the tag prefix of the test framework (`@obligation:`, `obligation:`)
+  *   the tag prefix of the test framework: [[Marker.DefaultPrefix]], `@` before it on a Gherkin scenario
   */
 final case class Marker(spec: SpecName, id: ObligationId, prefix: String, location: SourceLocation) {
 
   /** The tag as written. */
   def label: String = prefix + id
   def show: String = s"${location.show}: $label"
+}
+
+object Marker {
+
+  /** The tag prefix of a test: `obligation:<id>`. */
+  val DefaultPrefix: String = "obligation:"
 }

@@ -4,7 +4,8 @@ import com.chilipiper.allium.model.{Layout, Marker, ObligationId, Problem}
 
 object GherkinCoverage {
 
-  val DefaultPrefix: String = "@obligation:"
+  /** `@obligation:`: a Gherkin tag starts with `@`. */
+  val DefaultPrefix: String = "@" + Marker.DefaultPrefix
 
   /** The `@obligation:<id>` markers of every scenario that runs, for `Coverage.reconcile`. A scenario belongs to the
     * spec of the first directory under `layout.featuresDir` (`Layout.specOfFeature`). A scenario that does not run (a
