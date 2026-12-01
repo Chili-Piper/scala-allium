@@ -53,50 +53,96 @@ class AlliumJsonSuite extends munit.FunSuite {
       |}
       |""".stripMargin
 
-  private def outline(text: String): Outline =
+  private def parsed(text: String): ParseResult =
     TestCli.parseText(text).flatMap(AlliumJson.parse).orThrow
 
-  test("`allium parse` decodes to an outline with kinds, names, spans and annotations") {
-    val o = outline(spec)
-    assertEquals(o.diagnostics.filter(_.isError), Nil)
+  private def nameOf(d: Declaration): Option[String] =
+    d match {
+      case b: Declaration.Block     => b.name.map(_.value)
+      case i: Declaration.Invariant => Some(i.name.value)
+      case _                        => None
+    }
+
+  test("`allium parse` decodes to declarations with kinds, names, spans and annotations") {
+    val p = parsed(spec)
+    assertEquals(p.diagnostics.filter(_.isError), Nil)
+    assertEquals(p.module.version, Some(3))
     assertEquals(
-      o.declarations.map(d => d.kind -> d.name),
+      p.module.declarations.map {
+        case b: Declaration.Block => b.kind.toString -> nameOf(b)
+        case d                    => d.productPrefix -> nameOf(d)
+      },
       List(
-        DeclarationKind.Config -> None,
-        DeclarationKind.Contract -> Some("Store"),
-        DeclarationKind.Invariant -> Some("TopLevel"),
-        DeclarationKind.Surface -> Some("S"),
-        DeclarationKind.Entity -> Some("Thing"),
-        DeclarationKind.Rule -> Some("Later"),
-        DeclarationKind.Rule -> Some("Kept"),
+        "Config" -> None,
+        "Contract" -> Some("Store"),
+        "Invariant" -> Some("TopLevel"),
+        "Surface" -> Some("S"),
+        "Entity" -> Some("Thing"),
+        "Rule" -> Some("Later"),
+        "Rule" -> Some("Kept"),
       ),
     )
+    val store = p.module.declarations.collectFirst {
+      case b: Declaration.Block if b.kind == BlockKind.Contract => b
+    }.get
     assertEquals(
-      o.declarations(1).annotations.map(a => (a.kind, a.name, a.body)),
+      store.annotations.map(a => (a.kind, a.name.map(_.value), a.body)),
       List(
         (AnnotationKind.Invariant, Some("UniqueHash"), List("every hash is unique")),
         (AnnotationKind.Invariant, Some("OldHash"), List("@superseded by spec 002")),
       ),
     )
-    val later = o.declarations.find(_.name.contains("Later")).get
+    assertEquals(p.module.configParams, Set("limit"))
+    val later = p.module.declarations.collectFirst { case b: Declaration.Block if nameOf(b).contains("Later") => b }.get
     val bytes = spec.getBytes(UTF_8)
     assert(new String(bytes.slice(later.span.start, later.span.end), UTF_8).startsWith("rule Later {"))
   }
 
-  test("`allium parse` of a broken spec decodes with its error diagnostic") {
-    val o = outline("-- allium: 3\nrule A {\n    when: X()\n")
-    assert(o.diagnostics.exists(d => d.isError && d.message.contains("expected '}'")), o.diagnostics)
-    assert(o.diagnostics.forall(_.span.isDefined))
+  test("`allium parse` reads uses, config parameters named like keywords, and alias/config references") {
+    val p = parsed(
+      """-- allium: 3
+        |use "./a.allium" as a
+        |
+        |config {
+        |    timeout: Duration = 5.minutes
+        |    limit: Integer = 3
+        |}
+        |
+        |default Integer answer = 42
+        |
+        |open question "why?"
+        |
+        |rule R {
+        |    when: X(t)
+        |    requires: t = a/config.issuer
+        |    ensures: Done()
+        |}
+        |""".stripMargin,
+    )
+    assertEquals(p.diagnostics.filter(_.isError), Nil, p.diagnostics)
+    assertEquals(p.module.uses.map(u => (u.path, u.alias)), List(("./a.allium", Some("a"))))
+    assertEquals(p.module.configParams, Set("timeout", "limit"))
+    assertEquals(p.module.configReferences.map(r => (r.alias, r.param)), List(("a", "issuer")))
+    assert(p.module.declarations.exists(_.isInstanceOf[Declaration.Default]), p.module.declarations)
+    assert(p.module.declarations.exists(_.isInstanceOf[Declaration.OpenQuestion]), p.module.declarations)
   }
 
-  test("`allium plan` decodes to obligations with their spans") {
+  test("`allium parse` of a broken spec decodes with its error diagnostic at a span") {
+    val p = parsed("-- allium: 3\nrule A {\n    when: X()\n")
+    assert(p.diagnostics.exists(d => d.isError && d.message.contains("expected '}'")), p.diagnostics)
+    assert(p.diagnostics.forall(_.position.isInstanceOf[Position.In]))
+  }
+
+  test("`allium plan` decodes to obligations with their categories and spans") {
     val dir = Files.createTempDirectory("allium")
     Files.writeString(dir.resolve("x.allium"), spec)
     val plan = TestCli.cli.plan(dir, Paths.get("x.allium")).flatMap(AlliumJson.plan).orThrow
-    val later = plan.obligations.filter(_.construct == ConstructName("Later"))
+    assertEquals(plan.version, Some(3))
+    val later = plan.obligations.filter(_.sourceConstruct == ConstructName("Later"))
     assert(later.exists(_.id == ObligationId("rule-success.Later")), later)
-    assert(later.exists(_.kind == ObligationKind("rule-failure")), later)
-    assert(later.forall(_.span.isDefined))
+    assert(later.exists(_.category == ObligationCategory.RuleFailure), later)
+    assert(plan.obligations.forall(o => !o.category.isInstanceOf[ObligationCategory.Other]), plan.obligations)
+    assert(later.forall(_.sourceSpan.isDefined))
     assertEquals(
       later.find(_.id == ObligationId("rule-failure.Later.1")).flatMap(_.expression),
       Some("t.name != \"x\""),
@@ -113,9 +159,17 @@ class AlliumJsonSuite extends munit.FunSuite {
       .check(dir, List(Paths.get("specs", "a.allium"), Paths.get("specs", "b.allium")))
       .flatMap(AlliumJson.check)
       .orThrow
-    assertEquals(reports.flatMap(_.specFile).toSet, Set("specs/a.allium", "specs/b.allium"))
-    val b = reports.find(_.specFile.contains("specs/b.allium")).get
-    assert(b.diagnostics.exists(d => d.isError && d.location.flatMap(_.line).contains(2)), b)
+    assertEquals(reports.map(_.specFile).toSet, Set(Paths.get("specs", "a.allium"), Paths.get("specs", "b.allium")))
+    val b = reports.find(_.specFile == Paths.get("specs", "b.allium")).get
+    assert(
+      b.diagnostics.exists(d =>
+        d.isError && (d.position match {
+          case Position.At(l) => l.line == 2 && l.file == Paths.get("specs", "b.allium")
+          case Position.In(_) => false
+        }),
+      ),
+      b,
+    )
   }
 
   private def planOf(stdout: String): PlanOutput = PlanOutput(
@@ -130,7 +184,13 @@ class AlliumJsonSuite extends munit.FunSuite {
       AlliumJson.plan(
         planOf("""{"obligations": [{"id": "a.B", "category": "c", "source_construct": "B", "description": "d"}]}"""),
       ),
-      Right(Plan(List(Obligation(ObligationId("a.B"), "c", ConstructName("B"), "d", None)), Nil)),
+      Right(
+        TestPlan(
+          None,
+          List(Obligation(ObligationId("a.B"), ObligationCategory.Other("c"), "d", ConstructName("B"), None)),
+          Nil,
+        ),
+      ),
     )
   }
 

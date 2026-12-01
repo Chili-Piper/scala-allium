@@ -64,16 +64,16 @@ final class AlliumCli private (val binary: Path, val timeout: Duration) {
           rest <- acc
         } yield r :: rest,
       )
-      .flatMap(paths => run(root, "check" :: paths: _*))
+      .flatMap(paths => run(root, Command.Check.name :: paths: _*))
       .flatMap(r => r.json.map(_ => CheckOutput(r)))
 
   /** `allium plan <spec>`: the obligations of one spec. `spec` is relative to `root`, or absolute under it. */
   def plan(root: Path, spec: Path): Either[AlliumCliError, PlanOutput] =
-    relative(root, spec).flatMap(run(root, "plan", _)).flatMap(r => r.json.map(_ => PlanOutput(r)))
+    relative(root, spec).flatMap(run(root, Command.Plan.name, _)).flatMap(r => r.json.map(_ => PlanOutput(r)))
 
   /** `allium parse <spec>`: the AST of one spec. `spec` is relative to `root`, or absolute under it. */
   def parse(root: Path, spec: Path): Either[AlliumCliError, ParseOutput] =
-    relative(root, spec).flatMap(run(root, "parse", _)).flatMap(r => r.json.map(_ => ParseOutput(r)))
+    relative(root, spec).flatMap(run(root, Command.Parse.name, _)).flatMap(r => r.json.map(_ => ParseOutput(r)))
 
   /** The CLI prints paths as it gets them: pass them relative to `root`, with this platform's separator. */
   private def relative(root: Path, path: Path): Either[AlliumCliError, String] =

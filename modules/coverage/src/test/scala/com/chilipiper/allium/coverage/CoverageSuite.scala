@@ -9,9 +9,9 @@ class CoverageSuite extends munit.FunSuite {
   private def ob(id: String, construct: String): Obligation =
     Obligation(
       ObligationId(id),
-      id.takeWhile(_ != '.').replace('-', '_'),
-      ConstructName(construct),
+      ObligationCategory(id.takeWhile(_ != '.').replace('-', '_')),
       s"verify $id",
+      ConstructName(construct),
       None,
     )
 
@@ -21,7 +21,8 @@ class CoverageSuite extends munit.FunSuite {
   private val a =
     SpecPlan(
       A,
-      Plan(
+      TestPlan(
+        None,
         List(
           ob("rule-success.R", "R"),
           ob("rule-failure.R.1", "R"),
@@ -34,22 +35,22 @@ class CoverageSuite extends munit.FunSuite {
       ),
     )
 
-  private val b = SpecPlan(B, Plan(List(ob("rule-success.New", "New"), ob("rule-failure.New.1", "New")), Nil))
+  private val b = SpecPlan(B, TestPlan(None, List(ob("rule-success.New", "New"), ob("rule-failure.New.1", "New")), Nil))
 
   private def ref(spec: SpecName, construct: String) = ConstructRef(spec, ConstructName(construct))
 
-  private val oldByB = Supersession(ref(A, "Old"), List(ref(B, "New")))
+  private val oldByB = Supersession(ref(A, "Old"), ::(ref(B, "New"), Nil))
 
-  private def tag(spec: SpecName, id: String): Tag =
-    Tag(
+  private def tag(spec: SpecName, id: String): Marker =
+    Marker(
       spec,
       ObligationId(id),
-      s"@obligation:$id",
+      "@obligation:",
       SourceLocation.File(Paths.get("features", spec.value, "x.feature"), Some(3)),
     )
 
   private def run(
-      tags: List[Tag],
+      tags: List[Marker],
       outOfScope: List[OutOfScope] = Nil,
       superseded: List[Supersession] = List(oldByB),
       plans: List[SpecPlan] = List(a, b),
@@ -80,7 +81,7 @@ class CoverageSuite extends munit.FunSuite {
     val r = run(tags = allTagged)
     assertEquals(r.problems, Nil)
     assertEquals(statusOf(r, A, "rule-failure.R.1"), Status.Covered)
-    assertEquals(statusOf(r, A, "rule-failure.Old.1"), Status.Superseded(List(ref(B, "New"))))
+    assertEquals(statusOf(r, A, "rule-failure.Old.1"), Status.Superseded(::(ref(B, "New"), Nil)))
     assertEquals(
       r.reports.map(_.line),
       List(
@@ -111,8 +112,13 @@ class CoverageSuite extends munit.FunSuite {
     r.problems match {
       case List(m: Problem.MissingObligation) =>
         assertEquals(
-          (m.spec, m.obligation.id.value, m.location),
-          (A, "rule-failure.R.1", Some(SourceLocation.File(Paths.get("specs", "001-a.allium")))),
+          (m.spec.name, m.spec.file, m.obligation.id.value, m.location),
+          (
+            A,
+            Paths.get("specs", "001-a.allium"),
+            "rule-failure.R.1",
+            Some(SourceLocation.File(Paths.get("specs", "001-a.allium"))),
+          ),
         )
       case other => fail(s"expected one missing obligation, got $other")
     }
@@ -131,7 +137,7 @@ class CoverageSuite extends munit.FunSuite {
   test("a long expression is shortened in the message") {
     val o = ob("rule-failure.R.1", "R").copy(expression = Some("x" * 200))
     val message =
-      Problem.MissingObligation(A, Paths.get("specs", "001-a.allium"), o, Paths.get("features", "001-a")).message
+      Problem.MissingObligation(Layout.default.spec(A), o, Paths.get("features", "001-a")).message
     assert(message.startsWith("rule-failure.R.1 — verify rule-failure.R.1 [" + "x" * 159 + "…]: "), message)
   }
 
@@ -149,7 +155,7 @@ class CoverageSuite extends munit.FunSuite {
         tag(A, "rule-failure.Old.1"),
       ),
     )
-    assertEquals(kinds(r), List("SupersededTag", "UnknownObligation", "UnknownSpec"))
+    assertEquals(kinds(r), List("SupersededMarker", "UnknownObligation", "UnknownSpec"))
     assert(shown(r).exists(_.contains("@obligation:rule-failure.R.2 is not an obligation of specs/001-a.allium")))
     assert(shown(r).exists(_.contains("there is no spec specs/009-z.allium")))
     assert(shown(r).exists(_.contains("belongs to the superseded Old")))
@@ -158,13 +164,14 @@ class CoverageSuite extends munit.FunSuite {
   test("a plan with an error diagnostic or a duplicate id is a problem") {
     val broken = SpecPlan(
       SpecName("003-c"),
-      Plan(
+      TestPlan(
+        None,
         List(ob("x.R", "R"), ob("x.R", "R")),
-        List(Diagnostic(None, Severity.Error, "boom", None, None)),
+        List(Diagnostic(None, Severity.Error, "boom", Position.At(Location(Paths.get("specs", "003-c.allium"), 4, 1)))),
       ),
     )
     val r = run(tags = allTagged, plans = List(a, b, broken))
-    assert(shown(r).contains("specs/003-c.allium: boom"), shown(r))
+    assert(shown(r).contains("specs/003-c.allium:4: boom"), shown(r))
     assert(shown(r).contains("specs/003-c.allium: duplicate obligation id x.R"), shown(r))
     assertEquals(kinds(r).filterNot(_ == "MissingObligation"), List("DuplicateObligation", "SpecDiagnostic"))
   }
@@ -174,8 +181,8 @@ class CoverageSuite extends munit.FunSuite {
     val r = run(
       tags = tags,
       outOfScope = List(
-        OutOfScope(Some(A), Selector.Id(ObligationId("value-equality.V")), "case class"),
-        OutOfScope(None, Selector.Kind(ObligationKind("surface-exposure")), "not rendered"),
+        OutOfScope.ForObligation(A, ObligationId("value-equality.V"), "case class"),
+        OutOfScope.ForCategory(None, ObligationCategory.SurfaceExposure, "not rendered"),
       ),
     )
     assertEquals(r.problems, Nil)
@@ -188,9 +195,9 @@ class CoverageSuite extends munit.FunSuite {
     val r = run(
       tags = allTagged,
       outOfScope = List(
-        OutOfScope(Some(A), Selector.Id(ObligationId("value-equality.V")), "case class"),
-        OutOfScope(Some(A), Selector.Id(ObligationId("value-equality.Gone")), "case class"),
-        OutOfScope(Some(SpecName("009-z")), Selector.Kind(ObligationKind("value-equality")), "case class"),
+        OutOfScope.ForObligation(A, ObligationId("value-equality.V"), "case class"),
+        OutOfScope.ForObligation(A, ObligationId("value-equality.Gone"), "case class"),
+        OutOfScope.ForCategory(Some(SpecName("009-z")), ObligationCategory.ValueEquality, "case class"),
       ),
     )
     assertEquals(
@@ -205,7 +212,7 @@ class CoverageSuite extends munit.FunSuite {
         ),
       ),
     )
-    assert(shown(r).exists(_.contains("out-of-scope.json: 009-z/category:value-equality: there is no spec")))
+    assert(shown(r).exists(_.contains("out-of-scope.json: 009-z/category:value_equality: there is no spec")), shown(r))
   }
 
   test("a superseded entry names a construct with obligations and later, live rules") {
@@ -215,9 +222,9 @@ class CoverageSuite extends munit.FunSuite {
     val p = run(
       tags = allTagged,
       superseded = List(
-        Supersession(ref(A, "Old"), List(ref(B, "Nope"), ref(A, "R"))),
-        Supersession(ref(B, "New"), List(ref(SpecName("003-c"), "Newer"))),
-        Supersession(ref(A, "Gone"), List(ref(B, "New"))),
+        Supersession(ref(A, "Old"), ::(ref(B, "Nope"), List(ref(A, "R")))),
+        Supersession(ref(B, "New"), ::(ref(SpecName("003-c"), "Newer"), Nil)),
+        Supersession(ref(A, "Gone"), ::(ref(B, "New"), Nil)),
       ),
     ).problems.map(_.show)
     assert(p.exists(_.contains("superseded.json: 001-a/Old: 002-b/Nope is not a rule of specs/002-b.allium")), p)
@@ -231,14 +238,11 @@ class CoverageSuite extends munit.FunSuite {
   }
 
   test("the layout and the spec order are configurable") {
-    val settings = Settings(
+    val r = Coverage.reconcile(
+      List(SpecPlan(SpecName("x"), TestPlan(None, List(ob("rule-success.R", "R")), Nil))),
+      Nil,
       layout = Layout(specsDir = Paths.get("spec"), featuresDir = Paths.get("src", "test", "features")),
       specOrder = SpecOrder.any,
-    )
-    val r = Coverage.reconcile(
-      List(SpecPlan(SpecName("x"), Plan(List(ob("rule-success.R", "R")), Nil))),
-      Nil,
-      settings = settings,
     )
     assertEquals(
       shown(r),
@@ -251,7 +255,7 @@ class CoverageSuite extends munit.FunSuite {
       Nil,
       Nil,
       Exclusions(pending = List(pending(A, "rule-success.R"))),
-      Settings(layout = Layout(specsDir = Paths.get("allium"))),
+      Layout(specsDir = Paths.get("allium")),
     )
     assertEquals(
       shown(moved),
@@ -306,6 +310,37 @@ class CoverageSuite extends munit.FunSuite {
         "specs/plan/pending.json: 002-b/rule-success.New: listed 2 times",
       ),
     )
+  }
+
+  test("a category entry that matches no obligation is stale; a category matches by category, not by id") {
+    val r = run(
+      tags = allTagged.filterNot(_.id.value == "value-equality.V"),
+      outOfScope = List(
+        OutOfScope.ForCategory(None, ObligationCategory.ValueEquality, "case class"),
+        OutOfScope.ForCategory(Some(A), ObligationCategory.ConfigDefault, "no config"),
+        OutOfScope.ForCategory(None, ObligationCategory.Other("value-equality"), "kebab"),
+      ),
+    )
+    assertEquals(statusOf(r, A, "value-equality.V"), Status.OutOfScope("case class"))
+    assertEquals(
+      shown(r),
+      List(
+        "specs/plan/out-of-scope.json: 001-a/category:config_default: no obligation has this category: remove the stale entry",
+        "specs/plan/out-of-scope.json: */category:value-equality: no obligation has this category: remove the stale entry",
+      ),
+    )
+  }
+
+  test("duplicate entries are problems in every data file; the first superseded entry counts") {
+    val v = OutOfScope.ForObligation(A, ObligationId("value-equality.V"), "case class")
+    val r = run(
+      tags = allTagged.filterNot(_.id.value == "value-equality.V"),
+      outOfScope = List(v, v.copy(reason = "again")),
+      superseded = List(oldByB, Supersession(ref(A, "Old"), ::(ref(SpecName("003-c"), "Gone"), Nil))),
+    )
+    assertEquals(statusOf(r, A, "rule-failure.Old.1"), Status.Superseded(::(ref(B, "New"), Nil)))
+    assert(shown(r).contains("specs/plan/out-of-scope.json: 001-a/value-equality.V: listed 2 times"), shown(r))
+    assert(shown(r).contains("specs/plan/superseded.json: 001-a/Old: listed 2 times"), shown(r))
   }
 
 }

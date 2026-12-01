@@ -8,7 +8,7 @@ sealed trait Status extends Product with Serializable
 object Status {
   case object Covered extends Status
   final case class OutOfScope(reason: String) extends Status
-  final case class Superseded(by: List[ConstructRef]) extends Status
+  final case class Superseded(by: ::[ConstructRef]) extends Status
 
   /** A known gap, listed in the pending file: reported, not a problem. */
   final case class Pending(reason: String) extends Status

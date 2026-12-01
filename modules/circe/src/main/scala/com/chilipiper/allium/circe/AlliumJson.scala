@@ -1,7 +1,7 @@
 package com.chilipiper.allium.circe
 
 import com.chilipiper.allium.cli.{AlliumCli, CheckOutput, ParseOutput, PlanOutput}
-import com.chilipiper.allium.model.{CheckReport, OutOfScope, Outline, Pending, Plan, Supersession}
+import com.chilipiper.allium.model.{CheckReport, OutOfScope, ParseResult, Pending, Supersession, TestPlan}
 import io.circe.jawn.CirceSupportParser
 import io.circe.{Decoder, Json}
 import org.typelevel.jawn.AsyncParser
@@ -12,18 +12,16 @@ import AlliumCodecs._
 object AlliumJson {
 
   /** `allium plan <spec>`. */
-  def plan(output: PlanOutput): Either[AlliumJsonError, Plan] = cli(output.result)(single(_).flatMap(decode[Plan]))
+  def plan(output: PlanOutput): Either[AlliumJsonError, TestPlan] =
+    cli(output.result)(single(_).flatMap(decode[TestPlan]))
 
   /** `allium parse <spec>`. */
-  def parse(output: ParseOutput): Either[AlliumJsonError, Outline] =
-    cli(output.result)(single(_).flatMap(decode[Outline]))
+  def parse(output: ParseOutput): Either[AlliumJsonError, ParseResult] =
+    cli(output.result)(single(_).flatMap(decode[ParseResult]))
 
   /** `allium check <specs>`: one report per spec file. */
   def check(output: CheckOutput): Either[AlliumJsonError, List[CheckReport]] =
     cli(output.result)(values(_).flatMap(traverse(_)(decode[CheckReport])))
-
-  /** The `allium parse` AST, for the lint. */
-  private[allium] def ast(output: ParseOutput): Either[AlliumJsonError, Json] = cli(output.result)(single)
 
   /** An out-of-scope file: a JSON array of entries (see [[DataFileCodecs]]). */
   def outOfScope(text: String): Either[AlliumJsonError, List[OutOfScope]] =

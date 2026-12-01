@@ -1,23 +1,24 @@
 package com.chilipiper.allium.gate
 
 import com.chilipiper.allium.circe.{AlliumJson, AlliumJsonError}
-import com.chilipiper.allium.cli.{AlliumCli, ParseOutput}
+import com.chilipiper.allium.cli.{AlliumCli, AlliumCliError, Command}
 import com.chilipiper.allium.coverage._
 import com.chilipiper.allium.lint.AlliumLint
 import com.chilipiper.allium.model._
-import io.circe.Json
 
 import java.nio.file.{Files, Path}
 import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 
-/** The coverage gate in one call, on the repository at `root`.
+/** The coverage gate of the repository at `root`.
   *
-  * [[run]]: for every `*.allium` file in `layout.specsDir`, runs `allium plan` and `allium parse` and adds the
-  * obligations of `AnnotationObligations`. Reads the data files ([[exclusions]]). Then reconciles the obligations with
-  * the tags (`Coverage.reconcile`).
+  * The specs are the `*.allium` files directly in `layout.specsDir`; one in a subdirectory is a `Problem.NestedSpec` of
+  * both [[run]] and [[lint]].
   *
-  * [[lint]]: `allium check` on the specs directory, and the checks of `AlliumLint`.
+  * [[run]]: runs `allium plan` and `allium parse` on every spec and adds the obligations of `AnnotationObligations`.
+  * Reads the data files ([[exclusions]]). Then reconciles the obligations with the markers (`Coverage.reconcile`).
+  *
+  * [[lint]]: `allium check` on the specs, and the checks of `AlliumLint`.
   *
   * A gate plans and parses each spec at most once: [[run]] and [[lint]] share the CLI output. A `copy` starts afresh.
   *
@@ -34,24 +35,25 @@ final case class ObligationGate(
     fatalCodes: Set[DiagnosticCode] = AlliumLint.DefaultFatalCodes,
 ) {
 
-  import ObligationGate.{attempt, traverse}
+  import ObligationGate.attempt
 
-  private lazy val specs: ObligationGate.Specs = new ObligationGate.Specs(cli, root, layout.specsDir)
+  private lazy val specs: ObligationGate.Specs = new ObligationGate.Specs(cli, root, layout)
 
-  /** Reconciles the obligations of every spec with `tags`.
+  /** Reconciles the obligations of every spec with `markers`.
     *
     * @param problems
     *   problems found by the caller, for example `GherkinCoverage.problems(features)`; they come first in the result
     * @return
     *   the reconciliation (the gate passes when it `isClean`), or why the specs or data files cannot be read
     */
-  def run(tags: List[Tag], problems: List[Problem] = Nil): Either[ObligationGateError, Reconciliation] =
+  def run(markers: List[Marker], problems: List[Problem] = Nil): Either[ObligationGateError, Reconciliation] =
     for {
+      found <- specs.found
       plans <- specs.plans
       excluded <- exclusions
     } yield {
-      val result = Coverage.reconcile(plans, tags, excluded, Settings(layout, specOrder))
-      result.copy(problems = problems ++ result.problems)
+      val result = Coverage.reconcile(plans, markers, excluded, layout, specOrder)
+      result.copy(problems = problems ++ found.nested.map(Problem.NestedSpec(_)) ++ result.problems)
     }
 
   /** The out-of-scope, superseded and pending files of the layout. A file that does not exist has no entries. */
@@ -62,84 +64,107 @@ final case class ObligationGate(
       pending <- data(layout.pendingFile)(AlliumJson.pending)
     } yield Exclusions(outOfScope, superseded, pending)
 
-  /** The problems of the specs themselves: the failing diagnostics of `allium check` (`AlliumLint.failing`), then the
-    * undeclared `alias/config.param` references (`AlliumLint.undeclaredConfigReferences`), by spec. The gate passes
-    * when the list is empty.
+  /** The problems of the specs themselves, by file: the failing diagnostics of `allium check` (`AlliumLint.failing`),
+    * the undeclared `alias/config.param` references (`AlliumLint.undeclaredConfigReferences`), and the nested specs.
+    * The gate passes when the list is empty.
     */
   def lint: Either[ObligationGateError, List[Problem]] =
     for {
+      found <- specs.found
       parsed <- specs.parsed
       reports <- cli
-        .check(root, parsed.map(_.file))
-        .flatMap(AlliumJson.check)
+        .check(root, found.specs.map(_.file))
         .left
-        .map(e => new ObligationGateError(s"${SourceLocation.show(layout.specsDir)}: allium check: ${e.getMessage}", e))
-      asts <- traverse(parsed)(s => s.ast.map(s.name -> _))
+        .map(ObligationGateError.CliFailed(layout.specsDir, Command.Check, _))
+        .flatMap(AlliumJson.check(_).left.map(ObligationGateError.BadJson(layout.specsDir, _)))
     } yield {
-      val astOf = asts.toMap
-      AlliumLint.failing(reports, fatalCodes) ++
-        asts.flatMap { case (name, ast) => AlliumLint.undeclaredConfigReferences(name, ast, astOf.get(_), layout) }
+      val problems =
+        AlliumLint.failing(reports, fatalCodes) ++
+          AlliumLint.undeclaredConfigReferences(parsed.map(p => p.spec -> p.result.module)) ++
+          found.nested.map(Problem.NestedSpec(_))
+      problems.sortBy(_.location.fold("")(_.show))
     }
 
   private def data[A](
       file: Path,
   )(decode: String => Either[AlliumJsonError, List[A]]): Either[ObligationGateError, List[A]] = {
     val path = root.resolve(file)
-    val shown = SourceLocation.show(file)
     if (!Files.exists(path))
       Right(Nil)
     else
-      attempt(s"$shown: cannot read")(Files.readString(path))
-        .flatMap(decode(_).left.map(e => new ObligationGateError(s"$shown: ${e.getMessage}", e)))
+      attempt(file)(Files.readString(path)).flatMap(decode(_).left.map(ObligationGateError.BadJson(file, _)))
   }
 }
 
 object ObligationGate {
 
-  /** One spec and its `allium parse` output. */
-  private final class Parsed(val name: SpecName, val file: Path, val parse: ParseOutput) {
-    lazy val ast: Either[ObligationGateError, Json] = AlliumJson.ast(parse).left.map(cliError(file, "parse"))
+  /** The nearest directory, from `from` up, that has `layout.specsDir`: the root of a repository when the build runs in
+    * a module directory.
+    */
+  def findRoot(from: Path, layout: Layout = Layout.default): Either[ObligationGateError, Path] = {
+    val start = from.toAbsolutePath.normalize
+    Iterator
+      .iterate[Option[Path]](Some(start))(_.flatMap(p => Option(p.getParent)))
+      .takeWhile(_.isDefined)
+      .flatten
+      .find(p => Files.isDirectory(p.resolve(layout.specsDir)))
+      .toRight(ObligationGateError.RootNotFound(start, layout.specsDir))
   }
 
-  /** The CLI output for the specs of `specsDir`, computed once (lazy vals are thread-safe). */
-  private final class Specs(cli: AlliumCli, root: Path, specsDir: Path) {
+  /** The spec files, and the `.allium` files in subdirectories of the specs directory. */
+  private final case class Found(specs: List[SpecRef], nested: List[Path])
 
-    lazy val parsed: Either[ObligationGateError, List[Parsed]] =
-      files.flatMap(traverse(_) { spec =>
-        val file = root.relativize(spec)
-        val name = SpecName(spec.getFileName.toString.stripSuffix(".allium"))
-        cli.parse(root, file).left.map(cliError(file, "parse")).map(new Parsed(name, file, _))
-      })
+  /** One spec and its `allium parse` output. */
+  private final case class Parsed(spec: SpecRef, result: ParseResult)
 
-    lazy val plans: Either[ObligationGateError, List[SpecPlan]] =
-      parsed.flatMap(traverse(_) { s =>
-        for {
-          plan <- cli.plan(root, s.file).flatMap(AlliumJson.plan).left.map(cliError(s.file, "plan"))
-          outline <- AlliumJson.parse(s.parse).left.map(cliError(s.file, "parse"))
-        } yield SpecPlan(s.name, AnnotationObligations.add(plan, outline))
-      })
+  /** The CLI output for the specs of `layout.specsDir`, computed once (lazy vals are thread-safe). */
+  private final class Specs(cli: AlliumCli, root: Path, layout: Layout) {
 
-    private def files: Either[ObligationGateError, List[Path]] = {
-      val dir = root.resolve(specsDir)
-      val shown = SourceLocation.show(specsDir)
-      attempt(s"$shown: cannot list the specs") {
-        if (!Files.isDirectory(dir))
-          Nil
-        else {
-          val stream = Files.list(dir)
+    lazy val found: Either[ObligationGateError, Found] = {
+      val dir = root.resolve(layout.specsDir)
+      if (!Files.isDirectory(dir)) Left(ObligationGateError.NoSpecs(layout.specsDir))
+      else
+        attempt(layout.specsDir) {
+          val stream = Files.walk(dir)
           try
             stream.iterator.asScala
               .filter(p => Files.isRegularFile(p) && p.getFileName.toString.endsWith(".allium"))
+              .map(root.relativize(_))
               .toList
               .sorted
           finally stream.close()
+        }.flatMap { files =>
+          val (top, nested) = files.partition(f => Option(f.getParent).contains(layout.specsDir.normalize))
+          traverse(top) { f =>
+            SpecName
+              .parse(f.getFileName.toString.stripSuffix(".allium"))
+              .left
+              .map(ObligationGateError.BadSpecName(f, _))
+              .map(layout.spec)
+          }.flatMap(specs =>
+            if (specs.isEmpty) Left(ObligationGateError.NoSpecs(layout.specsDir)) else Right(Found(specs, nested)),
+          )
         }
-      }.filterOrElse(_.nonEmpty, new ObligationGateError(s"$shown: no .allium spec in $dir"))
     }
-  }
 
-  private def cliError(file: Path, command: String)(e: Exception): ObligationGateError =
-    new ObligationGateError(s"${SourceLocation.show(file)}: allium $command: ${e.getMessage}", e)
+    lazy val parsed: Either[ObligationGateError, List[Parsed]] =
+      found.flatMap(f =>
+        traverse(f.specs) { spec =>
+          for {
+            output <- cli.parse(root, spec.file).left.map(ObligationGateError.CliFailed(spec.file, Command.Parse, _))
+            result <- AlliumJson.parse(output).left.map(ObligationGateError.BadJson(spec.file, _))
+          } yield Parsed(spec, result)
+        },
+      )
+
+    lazy val plans: Either[ObligationGateError, List[SpecPlan]] =
+      parsed.flatMap(traverse(_) { p =>
+        for {
+          output <- cli.plan(root, p.spec.file).left.map(ObligationGateError.CliFailed(p.spec.file, Command.Plan, _))
+          plan <- AlliumJson.plan(output).left.map(ObligationGateError.BadJson(p.spec.file, _))
+        } yield SpecPlan(p.spec.name, AnnotationObligations.add(plan, p.result))
+      })
+  }
 
   /** The first error, or every result in order. */
   private def traverse[A, B](
@@ -148,14 +173,37 @@ object ObligationGate {
     as.foldLeft[Either[ObligationGateError, List[B]]](Right(Nil))((acc, a) => acc.flatMap(bs => f(a).map(_ :: bs)))
       .map(_.reverse)
 
-  private def attempt[A](what: String)(a: => A): Either[ObligationGateError, A] =
+  private def attempt[A](file: Path)(a: => A): Either[ObligationGateError, A] =
     try Right(a)
-    catch { case NonFatal(e) => Left(new ObligationGateError(s"$what: $e", e)) }
+    catch { case NonFatal(e) => Left(ObligationGateError.ReadFailed(file, e)) }
 
 }
 
-/** A spec or a data file that cannot be read: the CLI fails, its JSON cannot be decoded, or a file cannot be read. The
-  * cause is the `AlliumCliError`, `AlliumJsonError` or I/O failure.
-  */
-final class ObligationGateError private[gate] (message: String, cause: Throwable = null)
-    extends Exception(message, cause)
+/** Why the gate cannot read the specs or the data files. Paths are relative to the root. */
+sealed abstract class ObligationGateError(message: String, cause: Throwable = null) extends Exception(message, cause)
+
+object ObligationGateError {
+  private def shown(p: Path): String = SourceLocation.show(p)
+
+  /** The CLI failed on `file` (a spec, or the specs directory for `check`). */
+  final case class CliFailed(file: Path, command: Command, failure: AlliumCliError)
+      extends ObligationGateError(s"${shown(file)}: allium $command: ${failure.getMessage}", failure)
+
+  /** The output of the CLI on `file`, or the data file `file`, is not the expected JSON. */
+  final case class BadJson(file: Path, failure: AlliumJsonError)
+      extends ObligationGateError(s"${shown(file)}: ${failure.getMessage}", failure)
+
+  /** `file` cannot be read or listed. */
+  final case class ReadFailed(file: Path, failure: Throwable)
+      extends ObligationGateError(s"${shown(file)}: cannot read: $failure", failure)
+
+  /** The specs directory does not exist or has no `.allium` file. */
+  final case class NoSpecs(dir: Path) extends ObligationGateError(s"${shown(dir)}: no .allium spec")
+
+  /** A spec file whose name is not a spec name. */
+  final case class BadSpecName(file: Path, reason: String) extends ObligationGateError(s"${shown(file)}: $reason")
+
+  /** No directory from `from` up has the specs directory. */
+  final case class RootNotFound(from: Path, specsDir: Path)
+      extends ObligationGateError(s"no directory from $from up has ${shown(specsDir)}")
+}

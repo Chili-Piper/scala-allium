@@ -1,13 +1,13 @@
 package com.chilipiper.allium.gherkin
 
-import com.chilipiper.allium.model.{ObligationId, Problem, SourceLocation, SpecName, Tag}
+import com.chilipiper.allium.model.{Layout, Marker, ObligationId, Problem, SourceLocation, SpecName}
 
-import java.nio.file.Paths
+import java.nio.file.{Files, Path, Paths}
 
 class GherkinSuite extends munit.FunSuite {
 
-  private def feature(text: String): Feature =
-    Feature.parse(Paths.get("features", "001-x", "y.feature"), text.stripMargin)
+  private def feature(text: String, path: Path = Paths.get("features", "001-x", "y.feature")): Feature =
+    Feature.parse(path, text.stripMargin)
 
   private def tagsOf(f: Feature, scenario: String): List[String] =
     f.scenarios.find(_.name == scenario).map(_.tags).getOrElse(fail(s"no scenario '$scenario' in ${f.scenarios}"))
@@ -120,7 +120,7 @@ class GherkinSuite extends munit.FunSuite {
     assertEquals(GherkinCoverage.problems(List(f)), f.problems)
   }
 
-  test("the @obligation tags of a feature belong to the spec of its directory") {
+  test("the @obligation markers of a feature belong to the spec of its directory") {
     val f = feature("""Feature: F
         |
         |  @obligation:rule-success.R @slow
@@ -128,22 +128,35 @@ class GherkinSuite extends munit.FunSuite {
         |    Given something
         |""")
     assertEquals(
-      GherkinCoverage.tags(List(f)),
+      GherkinCoverage.markers(List(f)),
       List(
-        Tag(
+        Marker(
           SpecName("001-x"),
           ObligationId("rule-success.R"),
-          "@obligation:rule-success.R",
+          "@obligation:",
           SourceLocation.File(Paths.get("features", "001-x", "y.feature"), Some(4)),
         ),
       ),
     )
     assertEquals(
-      GherkinCoverage.tags(List(f)).map(_.show),
+      GherkinCoverage.markers(List(f)).map(_.show),
       List("features/001-x/y.feature:4: @obligation:rule-success.R"),
     )
-    assertEquals(GherkinCoverage.tags(List(f), _ => None), Nil)
-    assertEquals(GherkinCoverage.tags(List(f), prefix = "@ob:"), Nil)
+    assertEquals(GherkinCoverage.markers(List(f), Layout(featuresDir = Paths.get("other"))), Nil)
+    assertEquals(GherkinCoverage.markers(List(f), prefix = "@ob:"), Nil)
+  }
+
+  test("a feature in a subdirectory belongs to the spec of the first directory under the features directory") {
+    val f = feature(
+      """Feature: F
+        |
+        |  @obligation:rule-success.R
+        |  Scenario: covered
+        |    Given something
+        |""",
+      Paths.get("features", "001-x", "sub", "y.feature"),
+    )
+    assertEquals(GherkinCoverage.markers(List(f)).map(_.spec), List(SpecName("001-x")))
   }
 
   test("a scenario behind a skip tag is a problem") {
@@ -157,8 +170,70 @@ class GherkinSuite extends munit.FunSuite {
       GherkinCoverage.skippedScenarios(List(f)).map(_.show),
       List("features/001-x/y.feature:4: 'parked' is tagged @WIP"),
     )
-    assertEquals(GherkinCoverage.problems(List(f)).map(_.productPrefix), List("SkippedScenario"))
+    assertEquals(GherkinCoverage.problems(List(f)).map(_.productPrefix), List("SkippedTest"))
     assertEquals(GherkinCoverage.skippedScenarios(List(f), skipTags = Set.empty), Nil)
+  }
+
+  test("a skipped scenario covers nothing") {
+    val f = feature("""Feature: F
+        |
+        |  @wip @obligation:rule-success.R
+        |  Scenario: parked
+        |    Given something
+        |""")
+    assertEquals(GherkinCoverage.markers(List(f)), Nil)
+  }
+
+  test("a Scenario Outline without example rows runs nothing, covers nothing and is a problem") {
+    val f = feature("""Feature: F
+        |
+        |  @obligation:rule-success.R
+        |  Scenario Outline: no examples
+        |    Given <x>
+        |
+        |  @obligation:rule-success.S
+        |  Scenario Outline: empty examples
+        |    Given <x>
+        |
+        |    Examples:
+        |      | x |
+        |
+        |  @obligation:rule-success.T
+        |  Scenario Outline: two rows
+        |    Given <x>
+        |
+        |    Examples:
+        |      | x |
+        |      | 1 |
+        |      | 2 |
+        |""")
+    assertEquals(
+      f.scenarios.map(s => s.name -> s.runs),
+      List("no examples" -> 0, "empty examples" -> 0, "two rows" -> 2),
+    )
+    assertEquals(GherkinCoverage.markers(List(f)).map(_.id.value), List("rule-success.T"))
+    assertEquals(
+      GherkinCoverage.problems(List(f)).map(_.show),
+      List(
+        "features/001-x/y.feature:4: 'no examples' has no example rows, so it runs nothing",
+        "features/001-x/y.feature:8: 'empty examples' has no example rows, so it runs nothing",
+      ),
+    )
+  }
+
+  test("an unreadable feature file is a problem; the features directory comes from the layout") {
+    val root = Files.createTempDirectory("allium-features")
+    val dir = root.resolve("app").resolve("features").resolve("001-x")
+    Files.createDirectories(dir)
+    Files.writeString(dir.resolve("ok.feature"), "Feature: F\n\n  Scenario: s\n    Given x\n")
+    Files.createDirectory(dir.resolve("dir.feature"))
+    val layout = Layout(featuresDir = Paths.get("app", "features"))
+    val features = Feature.readAll(root, layout)
+    assertEquals(features.map(_.path), List(Paths.get("app", "features", "001-x", "ok.feature")))
+    assertEquals(features.map(_.name), List(Some("F")))
+    val missing = Feature.read(root, Paths.get("app", "features", "001-x", "gone.feature"))
+    assertEquals(missing.problems.map(_.productPrefix), List("UnreadableFile"))
+    assertEquals(missing.name, None)
   }
 
 }

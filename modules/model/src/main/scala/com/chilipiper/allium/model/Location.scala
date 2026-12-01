@@ -45,8 +45,18 @@ final case class Layout(
     superseded: Option[Path] = None,
     pending: Option[Path] = None,
 ) {
-  def specFile(spec: SpecName): Path = specsDir.resolve(s"$spec.allium")
+  def spec(name: SpecName): SpecRef = SpecRef(name, specsDir.resolve(s"$name.allium"))
   def featuresOf(spec: SpecName): Path = featuresDir.resolve(spec.value)
+
+  /** The spec a feature file tests: the first directory under `featuresDir` (`features/001-a/sub/x.feature` → `001-a`).
+    * `None` for a file outside `featuresDir` or directly in it.
+    */
+  def specOfFeature(file: Path): Option[SpecName] =
+    if (!file.normalize.startsWith(featuresDir.normalize)) None
+    else {
+      val rest = featuresDir.normalize.relativize(file.normalize)
+      if (rest.getNameCount < 2) None else SpecName.parse(rest.getName(0).toString).toOption
+    }
 
   def outOfScopeFile: Path = outOfScope.getOrElse(planFile("out-of-scope.json"))
   def supersededFile: Path = superseded.getOrElse(planFile("superseded.json"))
@@ -61,11 +71,15 @@ object Layout {
   val default: Layout = Layout()
 }
 
-/** A reference from a test to an obligation, for example the `@obligation:<id>` tag of a Gherkin scenario.
+/** What lets the gate find a test by obligation id (upstream calls it a marker): a tag `<prefix><id>` on a test, for
+  * example `@obligation:rule-success.R` on a Gherkin scenario.
   *
-  * @param label
-  *   the tag as written, for messages (`@obligation:rule-success.R`)
+  * @param prefix
+  *   the tag prefix of the test framework (`@obligation:`, `obligation:`)
   */
-final case class Tag(spec: SpecName, id: ObligationId, label: String, location: SourceLocation) {
+final case class Marker(spec: SpecName, id: ObligationId, prefix: String, location: SourceLocation) {
+
+  /** The tag as written. */
+  def label: String = prefix + id
   def show: String = s"${location.show}: $label"
 }

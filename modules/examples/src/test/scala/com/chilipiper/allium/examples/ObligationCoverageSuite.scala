@@ -4,8 +4,8 @@ import com.chilipiper.allium.cli.{AlliumCli, Release}
 import com.chilipiper.allium.coverage.Reconciliation
 import com.chilipiper.allium.gate.ObligationGate
 import com.chilipiper.allium.gherkin.{Feature, GherkinCoverage}
-import com.chilipiper.allium.model.Tag
 import com.chilipiper.allium.model.syntax._
+import com.chilipiper.allium.model.{Marker, Problem}
 
 import java.nio.file.{Path, Paths}
 
@@ -13,16 +13,19 @@ import java.nio.file.{Path, Paths}
 class ObligationCoverageSuite extends munit.FunSuite {
 
   private val build: Path = Paths.get(sys.props("user.dir")).toAbsolutePath
-  private val root: Path = build.resolve("modules/examples/fixture")
 
-  // As in the README, but with the fixture as the root and the CLI cached in the build's target.
-  private lazy val gate =
+  // As in the README, but from a directory inside the fixture, with the CLI cached in the build's target.
+  private lazy val gate = {
+    val root = ObligationGate.findRoot(build.resolve("modules/examples/fixture/features/001-orders")).orThrow
     ObligationGate(AlliumCli.download(Release.latest, build.resolve("target/allium-cli")).orThrow, root)
+  }
 
-  private def features: List[Feature] = Feature.readAll(root.resolve(gate.layout.featuresDir), root)
+  private def features: List[Feature] = Feature.readAll(gate.root, gate.layout)
 
-  private def result(tagFilter: Tag => Boolean = _ => true): Reconciliation =
-    gate.run(GherkinCoverage.tags(features).filter(tagFilter), GherkinCoverage.problems(features)).orThrow
+  private def result(markerFilter: Marker => Boolean = _ => true): Reconciliation =
+    gate
+      .run(GherkinCoverage.markers(features, gate.layout).filter(markerFilter), GherkinCoverage.problems(features))
+      .orThrow
 
   test("every obligation of the fixture is covered, superseded or out of scope") {
     val r = result()
@@ -38,7 +41,7 @@ class ObligationCoverageSuite extends munit.FunSuite {
 
   test("the specs of the fixture pass allium check and the lint checks") {
     val problems = gate.lint.orThrow
-    assert(problems.isEmpty, problems.map(_.show).mkString("\n"))
+    assert(problems.isEmpty, Problem.summary(problems))
   }
 
   test("a removed tag makes its obligation missing") {

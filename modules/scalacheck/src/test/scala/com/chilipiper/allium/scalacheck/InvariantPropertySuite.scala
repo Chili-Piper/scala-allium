@@ -1,5 +1,6 @@
 package com.chilipiper.allium.scalacheck
 
+import com.chilipiper.allium.model.ConstructName
 import org.scalacheck.{Gen, Prop, Test}
 
 object InvariantPropertySuite {
@@ -27,12 +28,12 @@ class InvariantPropertySuite extends munit.FunSuite {
   private def result(p: Prop): Test.Result = Test.check(Test.Parameters.default.withMinSuccessfulTests(200), p)
 
   test("a rule set that keeps the invariant passes") {
-    val p = InvariantProperty("NonNegativeStock")(Gen.const(0), ops(guarded = true), step)(_ >= 0)
+    val p = InvariantProperty(ConstructName("NonNegativeStock"))(Gen.const(0), ops(guarded = true), step)(_ >= 0)
     assert(result(p).passed)
   }
 
   test("a rule that breaks the invariant fails, naming the invariant, the step and the operation") {
-    val p = InvariantProperty("NonNegativeStock")(Gen.const(0), ops(guarded = false), step)(_ >= 0)
+    val p = InvariantProperty(ConstructName("NonNegativeStock"))(Gen.const(0), ops(guarded = false), step)(_ >= 0)
     val r = result(p)
     assert(!r.passed)
     val labels = r.status match {
@@ -46,7 +47,10 @@ class InvariantPropertySuite extends munit.FunSuite {
   }
 
   test("the invariant is checked on the initial state too") {
-    val p = InvariantProperty("NonNegativeStock", maxSteps = 0)(Gen.const(-1), ops(guarded = true), step)(_ >= 0)
+    val p =
+      InvariantProperty(ConstructName("NonNegativeStock"), maxSteps = 0)(Gen.const(-1), ops(guarded = true), step)(
+        _ >= 0,
+      )
     val r = result(p)
     val labels = r.status match {
       case Test.Failed(_, ls) => ls
@@ -54,4 +58,15 @@ class InvariantPropertySuite extends munit.FunSuite {
     }
     assertEquals(labels, Set("invariant NonNegativeStock does not hold on the initial state -1"))
   }
+  test("maxSteps is at least 0") {
+    val e = intercept[IllegalArgumentException](
+      InvariantProperty(ConstructName("X"), maxSteps = -1)(
+        Gen.const(0),
+        (_: Int) => Gen.const(0),
+        (s: Int, _: Int) => s,
+      )(_ => true),
+    )
+    assert(e.getMessage.contains("maxSteps"), e.getMessage)
+  }
+
 }

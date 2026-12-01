@@ -1,6 +1,6 @@
 package com.chilipiper.allium.coverage
 
-import com.chilipiper.allium.model.{Layout, SpecName}
+import com.chilipiper.allium.model.SpecName
 
 /** Which specs are later than others: a construct can only be superseded by a rule of a later spec. */
 trait SpecOrder {
@@ -19,13 +19,4 @@ object SpecOrder {
   /** Any other spec counts as later. */
   val any: SpecOrder = (spec: SpecName, than: SpecName) => spec != than
 
-}
-
-final case class Settings(
-    layout: Layout = Layout.default,
-    specOrder: SpecOrder = SpecOrder.numericPrefix,
-)
-
-object Settings {
-  val default: Settings = Settings()
 }

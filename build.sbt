@@ -79,7 +79,7 @@ lazy val scalatestModule = (project in file("modules/scalatest"))
   .settings(commonSettings)
   .settings(
     name := "allium-scalatest",
-    libraryDependencies += Dependencies.scalatest,
+    libraryDependencies += Dependencies.scalatest % Provided,
   )
 
 /** Reads `obligation:<id>` tags from munit suites. */
@@ -88,7 +88,7 @@ lazy val munitModule = (project in file("modules/munit"))
   .settings(commonSettings)
   .settings(
     name := "allium-munit",
-    libraryDependencies += Dependencies.munitCompile,
+    libraryDependencies += Dependencies.munitCompile % Provided,
   )
 
 /** ScalaCheck helpers: stateful properties that check an Allium `invariant` after every step. */
@@ -102,12 +102,9 @@ lazy val scalacheckModule = (project in file("modules/scalacheck"))
 
 /** Checks that the `allium` CLI does not do yet, on the `allium parse` AST and `allium check` diagnostics. */
 lazy val lint = (project in file("modules/lint"))
-  .dependsOn(model, circe, cli % "test->test")
+  .dependsOn(model, circe % Test, cli % "test->test")
   .settings(commonSettings)
-  .settings(
-    name := "allium-lint",
-    libraryDependencies += Dependencies.circeCore,
-  )
+  .settings(name := "allium-lint")
 
 /** The README example, end to end on a fixture repository with the real CLI. Not published. */
 lazy val examples = (project in file("modules/examples"))
