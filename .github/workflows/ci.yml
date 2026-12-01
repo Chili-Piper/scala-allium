@@ -39,8 +39,8 @@ jobs:
         java-version: '17'
         cache: 'sbt'
     - uses: sbt/setup-sbt@v1
-    - name: Test the CLI and the examples
-      run: sbt cli/test gate/test examples/test
+    - name: Test the CLI, the gate and the integration tests
+      run: sbt cli/test gate/test integration/test
 
   publish:
     needs: [ test, test-windows ]

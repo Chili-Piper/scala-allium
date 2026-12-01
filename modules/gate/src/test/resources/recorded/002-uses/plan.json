@@ -1,0 +1,39 @@
+{
+  "diagnostics": [],
+  "obligations": [
+    {
+      "category": "rule_success",
+      "dependencies": {
+        "trigger_emissions": [
+          "Done"
+        ],
+        "trigger_source": "external"
+      },
+      "description": "Verify rule Ship succeeds when all preconditions are met",
+      "id": "rule-success.Ship",
+      "source_construct": "Ship",
+      "source_span": {
+        "end": 157,
+        "start": 50
+      }
+    },
+    {
+      "category": "rule_failure",
+      "dependencies": {
+        "trigger_emissions": [
+          "Done"
+        ],
+        "trigger_source": "external"
+      },
+      "description": "Verify rule Ship is rejected when requires clause fails",
+      "expression": "order.items = orders/config.max_items",
+      "id": "rule-failure.Ship.1",
+      "source_construct": "Ship",
+      "source_span": {
+        "end": 135,
+        "start": 88
+      }
+    }
+  ],
+  "version": 3
+}

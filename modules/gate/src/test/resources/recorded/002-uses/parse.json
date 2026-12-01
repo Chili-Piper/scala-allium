@@ -1,0 +1,195 @@
+{
+  "module": {
+    "span": {
+      "start": 13,
+      "end": 158
+    },
+    "version": 3,
+    "declarations": [
+      {
+        "Use": {
+          "span": {
+            "start": 13,
+            "end": 48
+          },
+          "path": {
+            "span": {
+              "start": 17,
+              "end": 38
+            },
+            "parts": [
+              {
+                "Text": "./001-orders.allium"
+              }
+            ]
+          },
+          "alias": {
+            "span": {
+              "start": 42,
+              "end": 48
+            },
+            "name": "orders"
+          }
+        }
+      },
+      {
+        "Block": {
+          "span": {
+            "start": 50,
+            "end": 157
+          },
+          "kind": "Rule",
+          "name": {
+            "span": {
+              "start": 55,
+              "end": 59
+            },
+            "name": "Ship"
+          },
+          "items": [
+            {
+              "span": {
+                "start": 66,
+                "end": 83
+              },
+              "kind": {
+                "Clause": {
+                  "keyword": "when",
+                  "value": {
+                    "Call": {
+                      "span": {
+                        "start": 72,
+                        "end": 83
+                      },
+                      "function": {
+                        "Ident": {
+                          "span": {
+                            "start": 72,
+                            "end": 76
+                          },
+                          "name": "Ship"
+                        }
+                      },
+                      "args": [
+                        {
+                          "Positional": {
+                            "Ident": {
+                              "span": {
+                                "start": 77,
+                                "end": 82
+                              },
+                              "name": "order"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "span": {
+                "start": 88,
+                "end": 135
+              },
+              "kind": {
+                "Clause": {
+                  "keyword": "requires",
+                  "value": {
+                    "Comparison": {
+                      "span": {
+                        "start": 98,
+                        "end": 135
+                      },
+                      "left": {
+                        "MemberAccess": {
+                          "span": {
+                            "start": 98,
+                            "end": 109
+                          },
+                          "object": {
+                            "Ident": {
+                              "span": {
+                                "start": 98,
+                                "end": 103
+                              },
+                              "name": "order"
+                            }
+                          },
+                          "field": {
+                            "span": {
+                              "start": 104,
+                              "end": 109
+                            },
+                            "name": "items"
+                          }
+                        }
+                      },
+                      "op": "Eq",
+                      "right": {
+                        "MemberAccess": {
+                          "span": {
+                            "start": 112,
+                            "end": 135
+                          },
+                          "object": {
+                            "QualifiedName": {
+                              "span": {
+                                "start": 112,
+                                "end": 125
+                              },
+                              "qualifier": "orders",
+                              "name": "config"
+                            }
+                          },
+                          "field": {
+                            "span": {
+                              "start": 126,
+                              "end": 135
+                            },
+                            "name": "max_items"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "span": {
+                "start": 140,
+                "end": 155
+              },
+              "kind": {
+                "Clause": {
+                  "keyword": "ensures",
+                  "value": {
+                    "Call": {
+                      "span": {
+                        "start": 149,
+                        "end": 155
+                      },
+                      "function": {
+                        "Ident": {
+                          "span": {
+                            "start": 149,
+                            "end": 153
+                          },
+                          "name": "Done"
+                        }
+                      },
+                      "args": []
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "diagnostics": []
+}

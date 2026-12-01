@@ -1,7 +1,7 @@
 package com.chilipiper.allium.gate
 
 import com.chilipiper.allium.circe.{AlliumJson, AlliumJsonError}
-import com.chilipiper.allium.cli.{AlliumCli, AlliumCliError}
+import com.chilipiper.allium.cli.{AlliumCliError, AlliumRunner}
 import com.chilipiper.allium.coverage._
 import com.chilipiper.allium.model._
 
@@ -21,13 +21,15 @@ import scala.util.control.NonFatal
   *
   * A gate plans and parses each spec at most once: [[run]] and [[lint]] share the CLI output. A `copy` starts afresh.
   *
+  * @param cli
+  *   runs `allium`: an `AlliumCli` (`AlliumCli.download`, `AlliumCli.at`)
   * @param specOrder
   *   which specs are later, for the superseded file
   * @param fatalCodes
   *   the warning codes of `allium check` that [[lint]] reports
   */
 final case class ObligationGate(
-    cli: AlliumCli,
+    cli: AlliumRunner,
     root: Path,
     layout: Layout = Layout.default,
     specOrder: SpecOrder = SpecOrder.numericPrefix,
@@ -117,7 +119,7 @@ object ObligationGate {
   private final case class Parsed(spec: SpecRef, result: ParseResult)
 
   /** The CLI output for the specs of `layout.specsDir`, computed once (lazy vals are thread-safe). */
-  private final class Specs(cli: AlliumCli, root: Path, layout: Layout) {
+  private final class Specs(cli: AlliumRunner, root: Path, layout: Layout) {
 
     lazy val found: Either[ObligationGateError, Found] = {
       val dir = root.resolve(layout.specsDir)

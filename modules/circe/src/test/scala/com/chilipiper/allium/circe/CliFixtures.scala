@@ -5,8 +5,8 @@ import com.chilipiper.allium.model.{CheckOutput, CliResult, Command, ParseOutput
 import java.nio.charset.StandardCharsets.UTF_8
 
 /** Runs of the pinned CLI, recorded under `src/test/resources/cli/<name>/`: the spec files (paths relative to the run's
-  * directory) and `stdout.json`. allium-gate's `CliFixturesSuite` checks they still match the pinned CLI; re-record
-  * them with `allium <args>` in that directory when it fails.
+  * directory) and `stdout.json`. the integration module's `CliFixturesSuite` checks they still match the pinned CLI;
+  * re-record them with `allium <args>` in that directory when it fails.
   */
 object CliFixtures {
 

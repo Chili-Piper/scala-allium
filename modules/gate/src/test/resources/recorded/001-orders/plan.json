@@ -1,0 +1,70 @@
+{
+  "diagnostics": [],
+  "obligations": [
+    {
+      "category": "entity_fields",
+      "description": "Verify all declared fields on Order are present with correct types",
+      "detail": {
+        "fields": [
+          "status"
+        ]
+      },
+      "id": "entity-fields.Order",
+      "source_construct": "Order",
+      "source_span": {
+        "end": 56,
+        "start": 14
+      }
+    },
+    {
+      "category": "rule_success",
+      "dependencies": {
+        "entities_read": [
+          "Order"
+        ],
+        "entities_written": [
+          "Order"
+        ],
+        "trigger_source": "external"
+      },
+      "description": "Verify rule PlaceOrder succeeds when all preconditions are met",
+      "id": "rule-success.PlaceOrder",
+      "source_construct": "PlaceOrder",
+      "source_span": {
+        "end": 169,
+        "start": 58
+      }
+    },
+    {
+      "category": "rule_failure",
+      "dependencies": {
+        "entities_read": [
+          "Order"
+        ],
+        "entities_written": [
+          "Order"
+        ],
+        "trigger_source": "external"
+      },
+      "description": "Verify rule PlaceOrder is rejected when requires clause fails",
+      "expression": "order.status = open",
+      "id": "rule-failure.PlaceOrder.1",
+      "source_construct": "PlaceOrder",
+      "source_span": {
+        "end": 132,
+        "start": 103
+      }
+    },
+    {
+      "category": "surface_actor",
+      "description": "Verify surface Checkout is accessible only to the specified actor",
+      "id": "surface-actor.Checkout",
+      "source_construct": "Checkout",
+      "source_span": {
+        "end": 294,
+        "start": 171
+      }
+    }
+  ],
+  "version": 3
+}

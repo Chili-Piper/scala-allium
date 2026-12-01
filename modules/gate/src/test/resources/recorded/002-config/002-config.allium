@@ -1,0 +1,7 @@
+-- allium: 3
+
+rule Ship {
+    when: Ship(order)
+    requires: order.items = config.max_items
+    ensures: Done()
+}

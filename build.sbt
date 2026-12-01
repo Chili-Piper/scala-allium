@@ -72,7 +72,7 @@ lazy val coverage = (project in file("modules/coverage"))
 
 /** The coverage gate: plans and parses every spec, reads the data files, reconciles; `allium check` and lint. */
 lazy val gate = (project in file("modules/gate"))
-  .dependsOn(cli % "compile->compile;test->test", circe % "compile->compile;test->test", coverage)
+  .dependsOn(cli, circe, coverage)
   .settings(commonSettings)
   .settings(
     name := "allium-gate",
@@ -121,17 +121,19 @@ lazy val scalacheckModule = (project in file("modules/scalacheck"))
     libraryDependencies += Dependencies.scalacheck % Provided,
   )
 
-/** The README example, end to end on a fixture repository with the real CLI. Not published. */
-lazy val examples = (project in file("modules/examples"))
-  .dependsOn(cli, gate, gherkin)
+/** End to end with the real CLI: the README example on a fixture repository, and the recorded CLI output of the circe
+  * and gate tests checked against the pinned CLI. Not published.
+  */
+lazy val integration = (project in file("modules/integration"))
+  .dependsOn(cli % "test->test", circe % "test->test", gate % "test->test", gherkin % Test)
   .settings(commonSettings)
   .settings(
-    name := "allium-examples",
+    name := "allium-integration",
     publish / skip := true,
   )
 
 lazy val root = (project in file("."))
-  .aggregate(model, circe, cli, coverage, gate, gherkin, scalatestModule, munitModule, scalacheckModule, examples)
+  .aggregate(model, circe, cli, coverage, gate, gherkin, scalatestModule, munitModule, scalacheckModule, integration)
   .settings(
     name := "scala-allium",
     publish / skip := true,

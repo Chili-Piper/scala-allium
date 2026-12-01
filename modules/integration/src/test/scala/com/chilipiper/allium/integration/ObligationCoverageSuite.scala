@@ -1,4 +1,4 @@
-package com.chilipiper.allium.examples
+package com.chilipiper.allium.integration
 
 import com.chilipiper.allium.cli.{AlliumCli, Release}
 import com.chilipiper.allium.coverage.Reconciliation
@@ -9,14 +9,14 @@ import com.chilipiper.allium.model.{Marker, Problem}
 
 import java.nio.file.{Path, Paths}
 
-/** The README example on `modules/examples/fixture`, a small repository with specs, features and data files. */
+/** The README example on `modules/integration/fixture`, a small repository with specs, features and data files. */
 class ObligationCoverageSuite extends munit.FunSuite {
 
   private val build: Path = Paths.get(sys.props("user.dir")).toAbsolutePath
 
   // As in the README, but from a directory inside the fixture, with the CLI cached in the build's target.
   private lazy val gate = {
-    val root = ObligationGate.findRoot(build.resolve("modules/examples/fixture/features/001-orders")).orThrow
+    val root = ObligationGate.findRoot(build.resolve("modules/integration/fixture/features/001-orders")).orThrow
     ObligationGate(AlliumCli.download(Release.latest, build.resolve("target/allium-cli")).orThrow, root)
   }
 

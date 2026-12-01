@@ -1,0 +1,168 @@
+{
+  "module": {
+    "span": {
+      "start": 14,
+      "end": 115
+    },
+    "version": 3,
+    "declarations": [
+      {
+        "Block": {
+          "span": {
+            "start": 14,
+            "end": 114
+          },
+          "kind": "Rule",
+          "name": {
+            "span": {
+              "start": 19,
+              "end": 23
+            },
+            "name": "Ship"
+          },
+          "items": [
+            {
+              "span": {
+                "start": 30,
+                "end": 47
+              },
+              "kind": {
+                "Clause": {
+                  "keyword": "when",
+                  "value": {
+                    "Call": {
+                      "span": {
+                        "start": 36,
+                        "end": 47
+                      },
+                      "function": {
+                        "Ident": {
+                          "span": {
+                            "start": 36,
+                            "end": 40
+                          },
+                          "name": "Ship"
+                        }
+                      },
+                      "args": [
+                        {
+                          "Positional": {
+                            "Ident": {
+                              "span": {
+                                "start": 41,
+                                "end": 46
+                              },
+                              "name": "order"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "span": {
+                "start": 52,
+                "end": 92
+              },
+              "kind": {
+                "Clause": {
+                  "keyword": "requires",
+                  "value": {
+                    "Comparison": {
+                      "span": {
+                        "start": 62,
+                        "end": 92
+                      },
+                      "left": {
+                        "MemberAccess": {
+                          "span": {
+                            "start": 62,
+                            "end": 73
+                          },
+                          "object": {
+                            "Ident": {
+                              "span": {
+                                "start": 62,
+                                "end": 67
+                              },
+                              "name": "order"
+                            }
+                          },
+                          "field": {
+                            "span": {
+                              "start": 68,
+                              "end": 73
+                            },
+                            "name": "items"
+                          }
+                        }
+                      },
+                      "op": "Eq",
+                      "right": {
+                        "MemberAccess": {
+                          "span": {
+                            "start": 76,
+                            "end": 92
+                          },
+                          "object": {
+                            "Ident": {
+                              "span": {
+                                "start": 76,
+                                "end": 82
+                              },
+                              "name": "config"
+                            }
+                          },
+                          "field": {
+                            "span": {
+                              "start": 83,
+                              "end": 92
+                            },
+                            "name": "max_items"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "span": {
+                "start": 97,
+                "end": 112
+              },
+              "kind": {
+                "Clause": {
+                  "keyword": "ensures",
+                  "value": {
+                    "Call": {
+                      "span": {
+                        "start": 106,
+                        "end": 112
+                      },
+                      "function": {
+                        "Ident": {
+                          "span": {
+                            "start": 106,
+                            "end": 110
+                          },
+                          "name": "Done"
+                        }
+                      },
+                      "args": []
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "diagnostics": []
+}

@@ -24,7 +24,7 @@ import scala.util.control.NonFatal
   * @param timeout
   *   how long one CLI run may take before it is killed
   */
-final class AlliumCli private (val binary: Path, val timeout: Duration) {
+final class AlliumCli private (val binary: Path, val timeout: Duration) extends AlliumRunner {
 
   /** Runs `allium <args>` in `root`. A non-zero exit is not an error. */
   def run(root: Path, args: String*): Either[AlliumCliError, CliResult] =
@@ -57,7 +57,6 @@ final class AlliumCli private (val binary: Path, val timeout: Duration) {
       case NonFatal(e) => Left(AlliumCliError.IoFailed(s"cannot run $binary ${args.mkString(" ")}: $e", Some(e)))
     }
 
-  /** `allium check <specs>`: one JSON object per spec file. The paths are relative to `root`, or absolute under it. */
   def check(root: Path, specs: List[Path]): Either[AlliumCliError, CheckOutput] =
     specs
       .foldRight[Either[AlliumCliError, List[String]]](Right(Nil))((p, acc) =>
@@ -69,11 +68,9 @@ final class AlliumCli private (val binary: Path, val timeout: Duration) {
       .flatMap(paths => run(root, Command.Check.name :: paths: _*))
       .flatMap(r => AlliumCli.report(r).map(CheckOutput(_)))
 
-  /** `allium plan <spec>`: the obligations of one spec. `spec` is relative to `root`, or absolute under it. */
   def plan(root: Path, spec: Path): Either[AlliumCliError, PlanOutput] =
     relative(root, spec).flatMap(run(root, Command.Plan.name, _)).flatMap(r => AlliumCli.report(r).map(PlanOutput(_)))
 
-  /** `allium parse <spec>`: the AST of one spec. `spec` is relative to `root`, or absolute under it. */
   def parse(root: Path, spec: Path): Either[AlliumCliError, ParseOutput] =
     relative(root, spec).flatMap(run(root, Command.Parse.name, _)).flatMap(r => AlliumCli.report(r).map(ParseOutput(_)))
 

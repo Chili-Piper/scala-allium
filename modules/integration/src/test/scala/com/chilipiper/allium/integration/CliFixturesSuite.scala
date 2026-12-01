@@ -1,4 +1,4 @@
-package com.chilipiper.allium.gate
+package com.chilipiper.allium.integration
 
 import com.chilipiper.allium.circe.CliFixtures
 import com.chilipiper.allium.cli.TestCli
