@@ -1,11 +1,12 @@
 package com.chilipiper.allium.cli
 
-import java.io.{ByteArrayOutputStream, InputStream}
+import java.io.{ByteArrayInputStream, ByteArrayOutputStream, InputStream}
 import java.net.URI
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.attribute.PosixFilePermission
+import java.nio.file.attribute.{PosixFileAttributeView, PosixFilePermission}
 import java.nio.file.{Files, Path, StandardCopyOption}
 import java.security.MessageDigest
+import java.util.zip.ZipInputStream
 import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 
@@ -84,63 +85,101 @@ object AlliumCli {
     */
   def download(release: Release, cacheDir: Path): Either[String, AlliumCli] =
     Target.current.flatMap { target =>
-      val bin = cacheDir.resolve(release.version).resolve("allium")
+      val bin = cacheDir.resolve(release.version).resolve(target.binaryName)
       if (Files.isExecutable(bin))
         Right(new AlliumCli(bin))
       else
         for {
           expected <- release.checksums.get(target).toRight(s"allium ${release.version}: no checksum for $target")
-          _ <- fetch(release.url(target), expected, bin)
+          _ <- fetch(release.url(target), expected, target, bin)
         } yield new AlliumCli(bin)
     }
 
-  private def fetch(url: String, expectedSha256: String, bin: Path): Either[String, Unit] =
+  private def fetch(url: String, expectedSha256: String, target: Target, bin: Path): Either[String, Unit] =
     try {
       val archive = readAll(URI.create(url).toURL.openStream())
       val actual = sha256(archive)
       if (actual != expectedSha256)
         Left(s"allium: $url has SHA-256 $actual, expected $expectedSha256")
       else
-        install(archive, bin).left.map(e => s"allium: $url: $e")
+        install(archive, target, bin).left.map(e => s"allium: $url: $e")
     } catch {
       case NonFatal(e) => Left(s"allium: cannot download $url: $e")
     }
 
-  /** Unpacks the `allium` binary of a `.tar.gz` release archive to `bin` with the system `tar`. */
-  private[cli] def install(archive: Array[Byte], bin: Path): Either[String, Unit] = {
+  /** Unpacks the binary of a release archive of `target` to `bin`. */
+  private[cli] def install(archive: Array[Byte], target: Target, bin: Path): Either[String, Unit] = {
     Files.createDirectories(bin.getParent)
     val work = Files.createTempDirectory(bin.getParent, "allium-unpack")
     try {
-      val file = work.resolve("allium.tar.gz")
-      Files.write(file, archive)
-      val process = new ProcessBuilder("tar", "-xzf", file.toString, "-C", work.toString)
-        .redirectErrorStream(true)
-        .start()
-      process.getOutputStream.close()
-      val output = new String(process.getInputStream.readAllBytes(), UTF_8)
-      val extracted = work.resolve("allium")
-      if (process.waitFor() != 0)
-        Left(s"tar cannot unpack the archive: $output")
-      else if (!Files.isRegularFile(extracted))
-        Left("no allium in the archive")
-      else {
-        Files.setPosixFilePermissions(
-          extracted,
-          Set(
-            PosixFilePermission.OWNER_READ,
-            PosixFilePermission.OWNER_WRITE,
-            PosixFilePermission.OWNER_EXECUTE,
-            PosixFilePermission.GROUP_READ,
-            PosixFilePermission.GROUP_EXECUTE,
-            PosixFilePermission.OTHERS_READ,
-            PosixFilePermission.OTHERS_EXECUTE,
-          ).asJava,
-        )
+      val unpacked =
+        if (target.archiveExtension == ".zip") unzip(archive, target.binaryName, work)
+        else untar(archive, target.binaryName, work)
+      unpacked.map { extracted =>
+        makeExecutable(extracted)
         Files.move(extracted, bin, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        Right(())
+        ()
       }
     } finally deleteTree(work)
   }
+
+  /** Unpacks a `.tar.gz` into `work` with the system `tar`. */
+  private def untar(archive: Array[Byte], name: String, work: Path): Either[String, Path] = {
+    val file = work.resolve("allium.tar.gz")
+    Files.write(file, archive)
+    val process = new ProcessBuilder("tar", "-xzf", file.toString, "-C", work.toString)
+      .redirectErrorStream(true)
+      .start()
+    process.getOutputStream.close()
+    val output = new String(process.getInputStream.readAllBytes(), UTF_8)
+    val extracted = work.resolve(name)
+    if (process.waitFor() != 0) Left(s"tar cannot unpack the archive: $output")
+    else if (!Files.isRegularFile(extracted)) Left(s"no $name in the archive")
+    else Right(extracted)
+  }
+
+  /** Copies the top-level entry `name` of a `.zip` into `work`. Refuses an archive with an entry outside its root. */
+  private def unzip(archive: Array[Byte], name: String, work: Path): Either[String, Path] = {
+    val zip = new ZipInputStream(new ByteArrayInputStream(archive))
+    try {
+      val extracted = work.resolve(name)
+      @annotation.tailrec
+      def loop(found: Boolean): Either[String, Path] =
+        Option(zip.getNextEntry) match {
+          case None                          => if (found) Right(extracted) else Left(s"no $name in the archive")
+          case Some(e) if escapes(e.getName) => Left(s"unsafe entry ${e.getName} in the archive")
+          case Some(e) if !e.isDirectory && e.getName == name =>
+            Files.copy(zip, extracted, StandardCopyOption.REPLACE_EXISTING)
+            loop(found = true)
+          case Some(_) => loop(found)
+        }
+      loop(found = false)
+    } catch {
+      case NonFatal(e) => Left(s"cannot unpack the archive: $e")
+    } finally zip.close()
+  }
+
+  /** An archive entry name that is absolute or climbs out of the archive root (zip-slip). */
+  private def escapes(entry: String): Boolean =
+    entry.startsWith("/") || entry.startsWith("\\") || entry.contains(":") || entry.split("[/\\\\]").contains("..")
+
+  /** Sets `rwxr-xr-x` where the file system has POSIX permissions (not on Windows). */
+  private def makeExecutable(file: Path): Unit =
+    if (Files.getFileStore(file).supportsFileAttributeView(classOf[PosixFileAttributeView])) {
+      Files.setPosixFilePermissions(
+        file,
+        Set(
+          PosixFilePermission.OWNER_READ,
+          PosixFilePermission.OWNER_WRITE,
+          PosixFilePermission.OWNER_EXECUTE,
+          PosixFilePermission.GROUP_READ,
+          PosixFilePermission.GROUP_EXECUTE,
+          PosixFilePermission.OTHERS_READ,
+          PosixFilePermission.OTHERS_EXECUTE,
+        ).asJava,
+      )
+      ()
+    }
 
   private def deleteTree(dir: Path): Unit = {
     val paths = Files.walk(dir)
