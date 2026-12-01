@@ -1,0 +1,17 @@
+-- allium: 3
+use "./a.allium" as a
+
+config {
+    timeout: Duration = 5.minutes
+    limit: Integer = 3
+}
+
+default Integer answer = 42
+
+open question "why?"
+
+rule R {
+    when: X(t)
+    requires: t = a/config.issuer
+    ensures: Done()
+}

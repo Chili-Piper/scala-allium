@@ -1,5 +1,7 @@
 package com.chilipiper.allium.cli
 
+import com.chilipiper.allium.model.ParseOutput
+
 import java.nio.file.{Files, Paths}
 import scala.util.control.NonFatal
 

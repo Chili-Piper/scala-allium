@@ -10,9 +10,9 @@ Cross-built for Scala 2.13 and 3.
 
 | Module              | Depends on                 | What it does                                                                |
 |---------------------|----------------------------|-----------------------------------------------------------------------------|
-| `allium-model`      | –                          | Data types: `Obligation`, `TestPlan`, `ParseResult`, `Diagnostic`, `Marker`, `Problem`, `Layout`, data file entries; `orThrow` |
+| `allium-model`      | –                          | Data types: `Obligation`, `TestPlan`, `ParseResult`, `Diagnostic`, `Marker`, `Problem`, `Layout`, data file entries, CLI runs (`CliResult`, `PlanOutput`, `ParseOutput`, `CheckOutput`); `orThrow` |
 | `allium-cli`        | model                      | Downloads a pinned CLI release (SHA-256 verified) and runs it               |
-| `allium-circe`      | model, cli, circe          | Decodes the output of `allium plan/parse/check` and the data files          |
+| `allium-circe`      | model, circe               | Decodes the output of `allium plan/parse/check` and the data files          |
 | `allium-coverage`   | model                      | Reconciles obligations with test markers. Pure, no I/O                      |
 | `allium-lint`       | model                      | Checks the CLI does not make yet: undeclared `alias/config.param`, fatal warning codes |
 | `allium-gate`       | cli, circe, coverage, lint | The coverage gate: plans every spec, reads the data files, reconciles; `allium check` and lint |
@@ -30,7 +30,6 @@ flowchart TD
   gate --> circe["allium-circe"]
   gate --> coverage["allium-coverage"]
   gate --> lint["allium-lint"]
-  circe --> cli
   circe --> model["allium-model"]
   cli --> model
   coverage --> model
@@ -311,16 +310,17 @@ cache can also replace a stored hash.
 
 `cli.plan(root, spec)`, `cli.parse(root, spec)` and `cli.check(root, specs)` take paths relative to `root` (or absolute
 under it) and return the run (`PlanOutput`, `ParseOutput`, `CheckOutput`) for `AlliumJson.plan`, `AlliumJson.parse`
-and `AlliumJson.check`. The CLI exits non-zero on warnings and on error diagnostics, and still prints its JSON report,
-so only an empty stdout is a CLI error. Output that does not decode keeps the exit code and stderr in its error.
+and `AlliumJson.check`. These run types are in `allium-model`, so `allium-circe` decodes them without `allium-cli`.
+The CLI exits non-zero on warnings and on error diagnostics, and still prints its JSON report, so only an empty stdout
+is a CLI error. Output that does not decode keeps the exit code and stderr in its error.
 
 ### Errors
 
 Every operation that can fail returns `Either[E, A]`, where `E` is the module's sealed error type, an `Exception`:
 
 - `allium-cli`: `AlliumCliError` — `UnsupportedPlatform`, `NoChecksum`, `ChecksumMismatch`, `DownloadFailed`,
-  `DownloadTimedOut`, `IoFailed`, `OutsideRoot`, `TimedOut`, `CommandFailed` (with the CLI's `Result`);
-- `allium-circe`: `AlliumJsonError` — `BadCliOutput` (with the CLI's `Result`), `BadDataFile`; the jawn parsing or
+  `DownloadTimedOut`, `IoFailed`, `OutsideRoot`, `TimedOut`, `CommandFailed` (with the `CliResult`);
+- `allium-circe`: `AlliumJsonError` — `BadCliOutput` (with the `CliResult`), `BadDataFile`; the jawn parsing or
   circe decoding failure is the cause;
 - `allium-gate`: `ObligationGateError` — `CliFailed`, `BadJson`, `ReadFailed`, `NoSpecs`, `BadSpecName`,
   `RootNotFound`, each with the file it is about;
@@ -343,8 +343,10 @@ and `Marker` for what a test carries to name the obligation it covers.
 ./sbt ci
 ```
 
-The tests of `allium-cli`, `allium-circe`, `allium-gate`, `allium-lint` and `examples` download the pinned CLI into
-`target/allium-cli`.
+The tests of `allium-cli`, `allium-gate`, `allium-lint` and `examples` download the pinned CLI into
+`target/allium-cli`. The tests of `allium-circe` decode CLI output recorded under
+`modules/circe/src/test/resources/cli`; `allium-gate`'s `CliFixturesSuite` fails when the pinned CLI prints something
+else. Re-record a fixture with `allium <args>` in its directory.
 
 ## Publishing
 

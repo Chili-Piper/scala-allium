@@ -1,5 +1,7 @@
 package com.chilipiper.allium.cli
 
+import com.chilipiper.allium.model.{CheckOutput, CliResult, ParseOutput, PlanOutput}
+
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream}
 import java.net.URI
 import java.net.http.HttpClient.Redirect
@@ -24,8 +26,8 @@ import scala.util.control.NonFatal
   */
 final class AlliumCli private (val binary: Path, val timeout: Duration) {
 
-  /** Runs `allium <args>` in `root`. A non-zero exit is not an error: see `AlliumCli.Result.json`. */
-  def run(root: Path, args: String*): Either[AlliumCliError, AlliumCli.Result] =
+  /** Runs `allium <args>` in `root`. A non-zero exit is not an error. */
+  def run(root: Path, args: String*): Either[AlliumCliError, CliResult] =
     try {
       val process = new ProcessBuilder((binary.toString +: args).asJava).directory(root.toFile).start()
       process.getOutputStream.close()
@@ -43,7 +45,7 @@ final class AlliumCli private (val binary: Path, val timeout: Duration) {
       } else {
         readers.foreach(_.join())
         Right(
-          AlliumCli.Result(
+          CliResult(
             args.toList,
             process.exitValue(),
             new String(stdout.toByteArray, UTF_8),
@@ -65,15 +67,15 @@ final class AlliumCli private (val binary: Path, val timeout: Duration) {
         } yield r :: rest,
       )
       .flatMap(paths => run(root, Command.Check.name :: paths: _*))
-      .flatMap(r => r.json.map(_ => CheckOutput(r)))
+      .flatMap(r => AlliumCli.report(r).map(CheckOutput(_)))
 
   /** `allium plan <spec>`: the obligations of one spec. `spec` is relative to `root`, or absolute under it. */
   def plan(root: Path, spec: Path): Either[AlliumCliError, PlanOutput] =
-    relative(root, spec).flatMap(run(root, Command.Plan.name, _)).flatMap(r => r.json.map(_ => PlanOutput(r)))
+    relative(root, spec).flatMap(run(root, Command.Plan.name, _)).flatMap(r => AlliumCli.report(r).map(PlanOutput(_)))
 
   /** `allium parse <spec>`: the AST of one spec. `spec` is relative to `root`, or absolute under it. */
   def parse(root: Path, spec: Path): Either[AlliumCliError, ParseOutput] =
-    relative(root, spec).flatMap(run(root, Command.Parse.name, _)).flatMap(r => r.json.map(_ => ParseOutput(r)))
+    relative(root, spec).flatMap(run(root, Command.Parse.name, _)).flatMap(r => AlliumCli.report(r).map(ParseOutput(_)))
 
   /** The CLI prints paths as it gets them: pass them relative to `root`, with this platform's separator. */
   private def relative(root: Path, path: Path): Either[AlliumCliError, String] =
@@ -98,18 +100,11 @@ object AlliumCli {
   val DefaultDownloadTimeout: Duration = Duration.ofMinutes(5)
   private val ConnectTimeout: Duration = Duration.ofSeconds(30)
 
-  /** The output of one CLI run. */
-  final case class Result(args: List[String], exitCode: Int, stdout: String, stderr: String) {
-
-    /** The JSON report on stdout. The CLI exits non-zero on warnings (`check`) and on error diagnostics (`plan`,
-      * `parse`) and still prints the report, so only an empty stdout is an error.
-      */
-    def json: Either[AlliumCliError, String] =
-      if (stdout.trim.nonEmpty)
-        Right(stdout)
-      else
-        Left(AlliumCliError.CommandFailed(this))
-  }
+  /** The run, when it printed a report. The CLI exits non-zero on warnings (`check`) and on error diagnostics (`plan`,
+    * `parse`) and still prints the report, so only an empty stdout is an error.
+    */
+  private[cli] def report(result: CliResult): Either[AlliumCliError, CliResult] =
+    if (result.stdout.trim.nonEmpty) Right(result) else Left(AlliumCliError.CommandFailed(result))
 
   /** An existing binary, for example one on the `PATH` or built locally. */
   def at(binary: Path, timeout: Duration = DefaultTimeout): Either[AlliumCliError, AlliumCli] =

@@ -1,5 +1,7 @@
 package com.chilipiper.allium.cli
 
+import com.chilipiper.allium.model.CliResult
+
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.nio.charset.StandardCharsets.{US_ASCII, UTF_8}
@@ -225,10 +227,10 @@ class AlliumCliSuite extends munit.FunSuite {
   }
 
   test("a run that prints nothing fails with its result") {
-    val result = AlliumCli.Result(List("plan", "x.allium"), 2, " \n", "boom")
-    assertEquals(result.json, Left(AlliumCliError.CommandFailed(result)))
+    val result = CliResult(List("plan", "x.allium"), 2, " \n", "boom")
+    assertEquals(AlliumCli.report(result), Left(AlliumCliError.CommandFailed(result)))
     assertEquals(
-      result.json.left.map(_.getMessage),
+      AlliumCli.report(result).left.map(_.getMessage),
       Left("allium plan x.allium exited with 2 and printed nothing:\nboom"),
     )
   }

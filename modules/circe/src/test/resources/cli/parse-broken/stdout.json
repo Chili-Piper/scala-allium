@@ -1,0 +1,20 @@
+{
+  "module": {
+    "span": {
+      "start": 13,
+      "end": 36
+    },
+    "version": 3,
+    "declarations": []
+  },
+  "diagnostics": [
+    {
+      "span": {
+        "start": 36,
+        "end": 36
+      },
+      "message": "expected '}', found end of file",
+      "severity": "Error"
+    }
+  ]
+}

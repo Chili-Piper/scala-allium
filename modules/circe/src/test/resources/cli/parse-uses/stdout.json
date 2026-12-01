@@ -1,0 +1,325 @@
+{
+  "module": {
+    "span": {
+      "start": 13,
+      "end": 236
+    },
+    "version": 3,
+    "declarations": [
+      {
+        "Use": {
+          "span": {
+            "start": 13,
+            "end": 34
+          },
+          "path": {
+            "span": {
+              "start": 17,
+              "end": 29
+            },
+            "parts": [
+              {
+                "Text": "./a.allium"
+              }
+            ]
+          },
+          "alias": {
+            "span": {
+              "start": 33,
+              "end": 34
+            },
+            "name": "a"
+          }
+        }
+      },
+      {
+        "Block": {
+          "span": {
+            "start": 36,
+            "end": 103
+          },
+          "kind": "Config",
+          "name": null,
+          "items": [
+            {
+              "span": {
+                "start": 49,
+                "end": 78
+              },
+              "kind": {
+                "Clause": {
+                  "keyword": "timeout",
+                  "value": {
+                    "Comparison": {
+                      "span": {
+                        "start": 58,
+                        "end": 78
+                      },
+                      "left": {
+                        "Ident": {
+                          "span": {
+                            "start": 58,
+                            "end": 66
+                          },
+                          "name": "Duration"
+                        }
+                      },
+                      "op": "Eq",
+                      "right": {
+                        "DurationLiteral": {
+                          "span": {
+                            "start": 69,
+                            "end": 78
+                          },
+                          "value": "5.minutes"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "span": {
+                "start": 83,
+                "end": 101
+              },
+              "kind": {
+                "Assignment": {
+                  "name": {
+                    "span": {
+                      "start": 83,
+                      "end": 88
+                    },
+                    "name": "limit"
+                  },
+                  "value": {
+                    "Comparison": {
+                      "span": {
+                        "start": 90,
+                        "end": 101
+                      },
+                      "left": {
+                        "Ident": {
+                          "span": {
+                            "start": 90,
+                            "end": 97
+                          },
+                          "name": "Integer"
+                        }
+                      },
+                      "op": "Eq",
+                      "right": {
+                        "NumberLiteral": {
+                          "span": {
+                            "start": 100,
+                            "end": 101
+                          },
+                          "value": "3"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Default": {
+          "span": {
+            "start": 105,
+            "end": 132
+          },
+          "type_alias": null,
+          "type_name": {
+            "span": {
+              "start": 113,
+              "end": 120
+            },
+            "name": "Integer"
+          },
+          "name": {
+            "span": {
+              "start": 121,
+              "end": 127
+            },
+            "name": "answer"
+          },
+          "value": {
+            "NumberLiteral": {
+              "span": {
+                "start": 130,
+                "end": 132
+              },
+              "value": "42"
+            }
+          }
+        }
+      },
+      {
+        "OpenQuestion": {
+          "span": {
+            "start": 134,
+            "end": 154
+          },
+          "text": {
+            "span": {
+              "start": 148,
+              "end": 154
+            },
+            "parts": [
+              {
+                "Text": "why?"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "Block": {
+          "span": {
+            "start": 156,
+            "end": 235
+          },
+          "kind": "Rule",
+          "name": {
+            "span": {
+              "start": 161,
+              "end": 162
+            },
+            "name": "R"
+          },
+          "items": [
+            {
+              "span": {
+                "start": 169,
+                "end": 179
+              },
+              "kind": {
+                "Clause": {
+                  "keyword": "when",
+                  "value": {
+                    "Call": {
+                      "span": {
+                        "start": 175,
+                        "end": 179
+                      },
+                      "function": {
+                        "Ident": {
+                          "span": {
+                            "start": 175,
+                            "end": 176
+                          },
+                          "name": "X"
+                        }
+                      },
+                      "args": [
+                        {
+                          "Positional": {
+                            "Ident": {
+                              "span": {
+                                "start": 177,
+                                "end": 178
+                              },
+                              "name": "t"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "span": {
+                "start": 184,
+                "end": 213
+              },
+              "kind": {
+                "Clause": {
+                  "keyword": "requires",
+                  "value": {
+                    "Comparison": {
+                      "span": {
+                        "start": 194,
+                        "end": 213
+                      },
+                      "left": {
+                        "Ident": {
+                          "span": {
+                            "start": 194,
+                            "end": 195
+                          },
+                          "name": "t"
+                        }
+                      },
+                      "op": "Eq",
+                      "right": {
+                        "MemberAccess": {
+                          "span": {
+                            "start": 198,
+                            "end": 213
+                          },
+                          "object": {
+                            "QualifiedName": {
+                              "span": {
+                                "start": 198,
+                                "end": 206
+                              },
+                              "qualifier": "a",
+                              "name": "config"
+                            }
+                          },
+                          "field": {
+                            "span": {
+                              "start": 207,
+                              "end": 213
+                            },
+                            "name": "issuer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "span": {
+                "start": 218,
+                "end": 233
+              },
+              "kind": {
+                "Clause": {
+                  "keyword": "ensures",
+                  "value": {
+                    "Call": {
+                      "span": {
+                        "start": 227,
+                        "end": 233
+                      },
+                      "function": {
+                        "Ident": {
+                          "span": {
+                            "start": 227,
+                            "end": 231
+                          },
+                          "name": "Done"
+                        }
+                      },
+                      "args": []
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "diagnostics": []
+}

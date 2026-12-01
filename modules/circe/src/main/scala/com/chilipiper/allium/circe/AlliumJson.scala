@@ -1,7 +1,17 @@
 package com.chilipiper.allium.circe
 
-import com.chilipiper.allium.cli.{AlliumCli, CheckOutput, ParseOutput, PlanOutput}
-import com.chilipiper.allium.model.{CheckReport, OutOfScope, ParseResult, Pending, Supersession, TestPlan}
+import com.chilipiper.allium.model.{
+  CheckOutput,
+  CheckReport,
+  CliResult,
+  OutOfScope,
+  ParseOutput,
+  ParseResult,
+  Pending,
+  PlanOutput,
+  Supersession,
+  TestPlan,
+}
 import io.circe.jawn.CirceSupportParser
 import io.circe.{Decoder, Json}
 import org.typelevel.jawn.AsyncParser
@@ -38,7 +48,7 @@ object AlliumJson {
   /** A failure: its reason and its cause. */
   private type Failure = (String, Throwable)
 
-  private def cli[A](result: AlliumCli.Result)(read: String => Either[Failure, A]): Either[AlliumJsonError, A] =
+  private def cli[A](result: CliResult)(read: String => Either[Failure, A]): Either[AlliumJsonError, A] =
     read(result.stdout).left.map { case (reason, cause) => AlliumJsonError.BadCliOutput(result, reason, Some(cause)) }
 
   private def dataFile[A](text: String)(decoder: Decoder[A]): Either[AlliumJsonError, A] =

@@ -13,8 +13,8 @@ Origin: the Allium ↔ Gherkin traceability gate of `Chili-Piper/edge-fire-servi
 
 | Module            | Depends on                 | Contents                                                            |
 |-------------------|----------------------------|---------------------------------------------------------------------|
-| `allium-model`    | –                          | Case classes: `Obligation`, `TestPlan`, `ParseResult`, `Diagnostic`, `Marker`, `Problem`, `Layout`, data file entries; `syntax.orThrow` |
-| `allium-circe`    | model, cli, circe-core/jawn | Decoders for the `allium plan/parse/check` outputs and the data files |
+| `allium-model`    | –                          | Case classes: `Obligation`, `TestPlan`, `ParseResult`, `Diagnostic`, `Marker`, `Problem`, `Layout`, data file entries, CLI runs (`CliResult`, `PlanOutput`, `ParseOutput`, `CheckOutput`); `syntax.orThrow` |
+| `allium-circe`    | model, circe-core/jawn     | Decoders for the `allium plan/parse/check` outputs and the data files |
 | `allium-cli`      | model (JDK only otherwise) | Download + SHA-256 check + run the CLI                              |
 | `allium-coverage` | model                      | Pure reconciliation engine                                          |
 | `allium-gate`     | cli, circe, coverage, lint | The gate in one call (`ObligationGate`): the I/O around `allium-coverage`; `allium check` + lint |
@@ -48,6 +48,7 @@ calling `allium-cli` from the test itself.
 | Names                                                  | Upstream's where it has one: `TestPlan`, `ParseResult`, `Module`, `BlockKind`, `AnnotationKind`, `ObligationCategory`, `sourceConstruct`, `sourceSpan`, `Marker` |
 | `BddSuites` check (every feature dir has a runner)     | Stays in edge-fire (edge's own runner)                               |
 | README glue (list specs, plan + parse, data files, reconcile) | Library (`allium-gate`); test tags and extra problems are inputs, so no Gherkin or test-framework dependency |
+| CLI runs (args, exit code, stdout, stderr) and the typed `plan`/`parse`/`check` outputs | Plain data in `allium-model`: `allium-cli` makes them, `allium-circe` decodes them, so JSON decoding does not pull in the process runner and downloader. `allium-circe` tests decode recorded output; `allium-gate` checks the recordings against the pinned CLI |
 | Errors as `Either[String, _]`                          | One error type per module, an `Exception` (`AlliumCliError`, `AlliumJsonError`, `ObligationGateError`, `PropertyFailed`); no shared base type. `orThrow` (in `allium-model`, which every module depends on) keeps call sites short |
 
 ## Not done yet

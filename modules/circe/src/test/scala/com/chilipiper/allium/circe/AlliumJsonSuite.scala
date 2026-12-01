@@ -1,60 +1,16 @@
 package com.chilipiper.allium.circe
 
-import com.chilipiper.allium.cli.{AlliumCli, ParseOutput, PlanOutput, TestCli}
 import com.chilipiper.allium.model._
 import com.chilipiper.allium.model.syntax._
 
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Paths}
+import java.nio.file.Paths
 
-/** The decoders on the real output of the pinned CLI. */
+/** The decoders on output recorded from the pinned CLI (see [[CliFixtures]]). */
 class AlliumJsonSuite extends munit.FunSuite {
 
-  private val spec =
-    """-- allium: 3
-      |
-      |config {
-      |    limit: Integer = 3
-      |}
-      |
-      |contract Store {
-      |    @invariant UniqueHash
-      |        -- every hash is unique
-      |    @invariant OldHash
-      |        -- @superseded by spec 002
-      |}
-      |
-      |invariant TopLevel {
-      |    true
-      |}
-      |
-      |surface S {
-      |    facing x: Thing
-      |    @guarantee G
-      |        -- g
-      |}
-      |
-      |entity Thing {
-      |    name: String
-      |}
-      |
-      |rule Later {
-      |    -- @superseded by spec 002
-      |    when: X(t)
-      |    requires: t.name != "x"
-      |    ensures: Done()
-      |}
-      |
-      |rule Kept {
-      |    when: Y()
-      |    if true:
-      |        -- @superseded only a branch
-      |        ensures: Done()
-      |}
-      |""".stripMargin
-
-  private def parsed(text: String): ParseResult =
-    TestCli.parseText(text).flatMap(AlliumJson.parse).orThrow
+  private def parsed(fixture: CliFixtures.Fixture): ParseResult =
+    AlliumJson.parse(ParseOutput(fixture.result)).orThrow
 
   private def nameOf(d: Declaration): Option[String] =
     d match {
@@ -64,7 +20,7 @@ class AlliumJsonSuite extends munit.FunSuite {
     }
 
   test("`allium parse` decodes to declarations with kinds, names, spans and annotations") {
-    val p = parsed(spec)
+    val p = parsed(CliFixtures.parse)
     assertEquals(p.diagnostics.filter(_.isError), Nil)
     assertEquals(p.module.version, Some(3))
     assertEquals(
@@ -94,31 +50,12 @@ class AlliumJsonSuite extends munit.FunSuite {
     )
     assertEquals(p.module.configParams, Set("limit"))
     val later = p.module.declarations.collectFirst { case b: Declaration.Block if nameOf(b).contains("Later") => b }.get
-    val bytes = spec.getBytes(UTF_8)
+    val bytes = CliFixtures.parse.spec("spec.allium").getBytes(UTF_8)
     assert(new String(bytes.slice(later.span.start, later.span.end), UTF_8).startsWith("rule Later {"))
   }
 
   test("`allium parse` reads uses, config parameters named like keywords, and alias/config references") {
-    val p = parsed(
-      """-- allium: 3
-        |use "./a.allium" as a
-        |
-        |config {
-        |    timeout: Duration = 5.minutes
-        |    limit: Integer = 3
-        |}
-        |
-        |default Integer answer = 42
-        |
-        |open question "why?"
-        |
-        |rule R {
-        |    when: X(t)
-        |    requires: t = a/config.issuer
-        |    ensures: Done()
-        |}
-        |""".stripMargin,
-    )
+    val p = parsed(CliFixtures.parseUses)
     assertEquals(p.diagnostics.filter(_.isError), Nil, p.diagnostics)
     assertEquals(p.module.uses.map(u => (u.path, u.alias)), List(("./a.allium", Some("a"))))
     assertEquals(p.module.configParams, Set("timeout", "limit"))
@@ -128,15 +65,13 @@ class AlliumJsonSuite extends munit.FunSuite {
   }
 
   test("`allium parse` of a broken spec decodes with its error diagnostic at a span") {
-    val p = parsed("-- allium: 3\nrule A {\n    when: X()\n")
+    val p = parsed(CliFixtures.parseBroken)
     assert(p.diagnostics.exists(d => d.isError && d.message.contains("expected '}'")), p.diagnostics)
     assert(p.diagnostics.forall(_.position.isInstanceOf[Position.In]))
   }
 
   test("`allium plan` decodes to obligations with their categories and spans") {
-    val dir = Files.createTempDirectory("allium")
-    Files.writeString(dir.resolve("x.allium"), spec)
-    val plan = TestCli.cli.plan(dir, Paths.get("x.allium")).flatMap(AlliumJson.plan).orThrow
+    val plan = AlliumJson.plan(PlanOutput(CliFixtures.plan.result)).orThrow
     assertEquals(plan.version, Some(3))
     val later = plan.obligations.filter(_.sourceConstruct == ConstructName("Later"))
     assert(later.exists(_.id == ObligationId("rule-success.Later")), later)
@@ -151,14 +86,7 @@ class AlliumJsonSuite extends munit.FunSuite {
   }
 
   test("`allium check` prints one report per spec file") {
-    val dir = Files.createTempDirectory("allium")
-    Files.createDirectory(dir.resolve("specs"))
-    Files.writeString(dir.resolve("specs/a.allium"), spec)
-    Files.writeString(dir.resolve("specs/b.allium"), "rule B {\n")
-    val reports = TestCli.cli
-      .check(dir, List(Paths.get("specs", "a.allium"), Paths.get("specs", "b.allium")))
-      .flatMap(AlliumJson.check)
-      .orThrow
+    val reports = AlliumJson.check(CheckOutput(CliFixtures.check.result)).orThrow
     assertEquals(reports.map(_.specFile).toSet, Set(Paths.get("specs", "a.allium"), Paths.get("specs", "b.allium")))
     val b = reports.find(_.specFile == Paths.get("specs", "b.allium")).get
     assert(
@@ -173,7 +101,7 @@ class AlliumJsonSuite extends munit.FunSuite {
   }
 
   private def planOf(stdout: String): PlanOutput = PlanOutput(
-    AlliumCli.Result(List("plan", "x.allium"), 1, stdout, "boom"),
+    CliResult(List("plan", "x.allium"), 1, stdout, "boom"),
   )
 
   test("a plan without obligations or with a malformed obligation is an error") {
@@ -210,12 +138,8 @@ class AlliumJsonSuite extends munit.FunSuite {
   }
 
   test("the output of another command does not decode as a parse") {
-    val plan = TestCli.parseText("-- allium: 3\nrule A {\n    when: X()\n    ensures: Done()\n}\n").orThrow
-    val dir = Files.createTempDirectory("allium-wrong")
-    Files.writeString(dir.resolve("x.allium"), "-- allium: 3\nrule A {\n    when: X()\n    ensures: Done()\n}\n")
-    val planOutput = TestCli.cli.plan(dir, Paths.get("x.allium")).orThrow
-    assert(AlliumJson.parse(plan).isRight)
-    assert(AlliumJson.parse(ParseOutput(planOutput.result)).isLeft)
+    assert(AlliumJson.parse(ParseOutput(CliFixtures.parse.result)).isRight)
+    assert(AlliumJson.parse(ParseOutput(CliFixtures.plan.result)).isLeft)
   }
 
 }

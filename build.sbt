@@ -40,9 +40,11 @@ lazy val model = (project in file("modules/model"))
     description := "Allium data types: obligations, test plans, parse results, diagnostics, markers, problems. No dependencies.",
   )
 
-/** Circe decoders for the JSON that the `allium` CLI prints (`check`, `plan`, `parse`) and for the data files. */
+/** Circe decoders for the JSON that the `allium` CLI prints (`check`, `plan`, `parse`) and for the data files. Tests
+  * use recorded CLI output; allium-gate checks it against the pinned CLI.
+  */
 lazy val circe = (project in file("modules/circe"))
-  .dependsOn(model, cli % "compile->compile;test->test")
+  .dependsOn(model)
   .settings(commonSettings)
   .settings(
     name := "allium-circe",
@@ -50,7 +52,7 @@ lazy val circe = (project in file("modules/circe"))
     libraryDependencies ++= List(Dependencies.circeCore, Dependencies.circeJawn),
   )
 
-/** Downloads, verifies and runs the `allium` CLI. Depends only on `model` (for `orThrow`). */
+/** Downloads, verifies and runs the `allium` CLI. Depends only on `model` (the run and output types, `orThrow`). */
 lazy val cli = (project in file("modules/cli"))
   .dependsOn(model)
   .settings(commonSettings)
@@ -70,7 +72,12 @@ lazy val coverage = (project in file("modules/coverage"))
 
 /** The coverage gate: plans and parses every spec, reads the data files, reconciles; `allium check` and lint. */
 lazy val gate = (project in file("modules/gate"))
-  .dependsOn(cli % "compile->compile;test->test", circe, coverage, lint)
+  .dependsOn(
+    cli % "compile->compile;test->test",
+    circe % "compile->compile;test->test",
+    coverage,
+    lint,
+  )
   .settings(commonSettings)
   .settings(
     name := "allium-gate",
