@@ -72,12 +72,7 @@ lazy val coverage = (project in file("modules/coverage"))
 
 /** The coverage gate: plans and parses every spec, reads the data files, reconciles; `allium check` and lint. */
 lazy val gate = (project in file("modules/gate"))
-  .dependsOn(
-    cli % "compile->compile;test->test",
-    circe % "compile->compile;test->test",
-    coverage,
-    lint,
-  )
+  .dependsOn(cli % "compile->compile;test->test", circe % "compile->compile;test->test", coverage)
   .settings(commonSettings)
   .settings(
     name := "allium-gate",
@@ -126,19 +121,9 @@ lazy val scalacheckModule = (project in file("modules/scalacheck"))
     libraryDependencies += Dependencies.scalacheck % Provided,
   )
 
-/** Checks that the `allium` CLI does not make yet, on the typed `allium parse` result and `allium check` diagnostics.
-  */
-lazy val lint = (project in file("modules/lint"))
-  .dependsOn(model, circe % Test, cli % "test->test")
-  .settings(commonSettings)
-  .settings(
-    name := "allium-lint",
-    description := "Checks that the allium CLI does not make yet: undeclared alias/config.param references, fatal warning codes.",
-  )
-
 /** The README example, end to end on a fixture repository with the real CLI. Not published. */
 lazy val examples = (project in file("modules/examples"))
-  .dependsOn(circe, cli, gate, gherkin, munitModule, lint)
+  .dependsOn(cli, gate, gherkin)
   .settings(commonSettings)
   .settings(
     name := "allium-examples",
@@ -146,7 +131,7 @@ lazy val examples = (project in file("modules/examples"))
   )
 
 lazy val root = (project in file("."))
-  .aggregate(model, circe, cli, coverage, gate, gherkin, scalatestModule, munitModule, scalacheckModule, lint, examples)
+  .aggregate(model, circe, cli, coverage, gate, gherkin, scalatestModule, munitModule, scalacheckModule, examples)
   .settings(
     name := "scala-allium",
     publish / skip := true,

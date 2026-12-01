@@ -1,34 +1,38 @@
-package com.chilipiper.allium.lint
+package com.chilipiper.allium.gate
 
-import com.chilipiper.allium.circe.AlliumJson
-import com.chilipiper.allium.cli.TestCli
 import com.chilipiper.allium.model._
-import com.chilipiper.allium.model.syntax._
 
 import java.nio.file.Paths
 
 class AlliumLintSuite extends munit.FunSuite {
 
-  private def module(text: String): Module =
-    TestCli.parseText(text).flatMap(AlliumJson.parse).orThrow.module
+  private val span = Span(0, 0)
 
   private def spec(name: String): SpecRef = Layout.default.spec(SpecName(name))
 
-  private val a = module("-- allium: 3\nconfig {\n    issuer: String\n    timeout: Duration = 5.minutes\n}\n")
+  /** `config { issuer: String; timeout: Duration = 5.minutes }`: `allium parse` makes `timeout` a clause. */
+  private val a = Module(
+    Some(3),
+    List(
+      Declaration.Block(
+        BlockKind.Config,
+        None,
+        List(BlockItem.Assignment("issuer", span), BlockItem.Clause("timeout", span)),
+        span,
+      ),
+    ),
+    Nil,
+  )
 
+  /** `use "<path>" as a`, and a rule that reads `a/config.issuer`, `a/config.isuer` and `a/config.timeout`. */
   private def user(path: String): Module =
-    module(
-      s"""-- allium: 3
-        |use "$path" as a
-        |
-        |rule R {
-        |    when: X(t)
-        |    requires: t = a/config.issuer
-        |    requires: t = a/config.isuer
-        |    requires: t = a/config.timeout
-        |    ensures: Done()
-        |}
-        |""".stripMargin,
+    Module(
+      Some(3),
+      List(
+        Declaration.Use(path, Some("a"), span),
+        Declaration.Block(BlockKind.Rule, Some(ConstructName("R")), Nil, span),
+      ),
+      List("issuer", "isuer", "timeout").map(ConfigReference("a", _, span)),
     )
 
   test("an `alias/config.param` must name a parameter of the aliased spec's config block") {
@@ -45,7 +49,7 @@ class AlliumLintSuite extends munit.FunSuite {
   }
 
   test("a config parameter named like a clause keyword is declared") {
-    assert(a.configParams.contains("timeout"), a.configParams)
+    assertEquals(a.configParams, Set("issuer", "timeout"))
   }
 
   test("a use path resolves against the spec's directory, not by file name") {

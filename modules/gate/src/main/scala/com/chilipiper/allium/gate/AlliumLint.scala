@@ -1,4 +1,4 @@
-package com.chilipiper.allium.lint
+package com.chilipiper.allium.gate
 
 import com.chilipiper.allium.model._
 
