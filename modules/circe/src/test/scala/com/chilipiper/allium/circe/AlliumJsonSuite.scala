@@ -53,7 +53,7 @@ class AlliumJsonSuite extends munit.FunSuite {
       |""".stripMargin
 
   private def outline(text: String): Outline =
-    TestCli.cli.parseText(text).flatMap(AlliumJson.outline).fold(e => fail(e), identity)
+    TestCli.cli.parseText(text).flatMap(AlliumJson.outline).fold(e => fail(e.getMessage, e), identity)
 
   test("`allium parse` decodes to an outline with kinds, names, spans and annotations") {
     val o = outline(spec)
@@ -91,7 +91,7 @@ class AlliumJsonSuite extends munit.FunSuite {
   test("`allium plan` decodes to obligations with their spans") {
     val dir = Files.createTempDirectory("allium")
     Files.writeString(dir.resolve("x.allium"), spec)
-    val plan = TestCli.cli.plan(dir, "x.allium").flatMap(AlliumJson.plan).fold(e => fail(e), identity)
+    val plan = TestCli.cli.plan(dir, "x.allium").flatMap(AlliumJson.plan).fold(e => fail(e.getMessage, e), identity)
     val later = plan.obligations.filter(_.construct == "Later")
     assert(later.exists(_.id == ObligationId("rule-success.Later")), later)
     assert(later.exists(_.kind == "rule-failure"), later)
@@ -108,7 +108,7 @@ class AlliumJsonSuite extends munit.FunSuite {
     Files.createDirectory(dir.resolve("specs"))
     Files.writeString(dir.resolve("specs/a.allium"), spec)
     Files.writeString(dir.resolve("specs/b.allium"), "rule B {\n")
-    val reports = TestCli.cli.check(dir, "specs/").flatMap(AlliumJson.check).fold(e => fail(e), identity)
+    val reports = TestCli.cli.check(dir, "specs/").flatMap(AlliumJson.check).fold(e => fail(e.getMessage, e), identity)
     assertEquals(reports.flatMap(_.specFile).toSet, Set("specs/a.allium", "specs/b.allium"))
     val b = reports.find(_.specFile.contains("specs/b.allium")).get
     assert(b.diagnostics.exists(d => d.isError && d.location.flatMap(_.line).contains(2)), b)
@@ -124,6 +124,12 @@ class AlliumJsonSuite extends munit.FunSuite {
       ),
       Right(Plan(List(Obligation(ObligationId("a.B"), "c", "B", "d", None)), Nil)),
     )
+  }
+
+  test("an error keeps the parsing or decoding failure as its cause") {
+    assert(AlliumJson.plan("{").left.exists(_.getCause.isInstanceOf[org.typelevel.jawn.ParseException]))
+    assert(AlliumJson.plan("""{"diagnostics": []}""").left.exists(_.getCause.isInstanceOf[io.circe.DecodingFailure]))
+    assertEquals(AlliumJson.single("{} {}").left.map(_.getMessage), Left("expected one JSON value, got 2"))
   }
 
 }

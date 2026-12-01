@@ -112,14 +112,14 @@ Scenario: rule ExpireAuthCode — an auth code expires after its lifetime
 ### Properties in a step
 
 A "for any" step builds the property and runs it with `allium-scalacheck` `PropertyStep.check`, which returns the
-verdict as a value (`Left` with the counterexample and the labels):
+verdict as a value (`Left(PropertyFailed)` with the counterexample and the labels):
 
 ```scala
 Then("""it is a Super Admin's, an ordinary user's, or manages at least one workspace""") { () =>
   val prop = Prop.forAll(rolesGen, tenantGen, gatesGen) { (roles, tenant, gates) =>
     derive(gates, tenant, roles).forall(s => s.isSuperAdmin || s.selfOnly || s.managedWorkspaces.nonEmpty)
   }
-  PropertyStep.check("WorkspaceManagerGrantsHaveWorkspaces", prop).left.foreach(fail(_))
+  PropertyStep.check("WorkspaceManagerGrantsHaveWorkspaces", prop).left.foreach(e => fail(e.getMessage, e))
 }
 ```
 

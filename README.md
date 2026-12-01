@@ -56,7 +56,7 @@ A tested version of this example, with a fixture repository, is
 import java.nio.file.{Files, Path, Paths}
 import scala.jdk.CollectionConverters.*
 
-import com.chilipiper.allium.circe.AlliumJson
+import com.chilipiper.allium.circe.{AlliumJson, AlliumJsonError}
 import com.chilipiper.allium.cli.{AlliumCli, Release}
 import com.chilipiper.allium.coverage.*
 import com.chilipiper.allium.gherkin.{Feature, GherkinCoverage}
@@ -65,21 +65,21 @@ import com.chilipiper.allium.model.SpecName
 class ObligationCoverageSuite extends munit.FunSuite {
   test("every obligation is covered") {
     val root = Paths.get(".").toAbsolutePath.normalize
-    val cli = AlliumCli.download(Release.latest, root.resolve("target/allium-cli")).fold(fail(_), identity)
+    val cli = AlliumCli.download(Release.latest, root.resolve("target/allium-cli")).fold(e => fail(e.getMessage, e), identity)
     val specs = Files.list(root.resolve("specs")).iterator.asScala.filter(_.toString.endsWith(".allium")).toList.sorted
 
     val plans = specs.map { p =>
       val name = SpecName(p.getFileName.toString.stripSuffix(".allium"))
       val file = root.relativize(p).toString
-      val plan = cli.plan(root, file).flatMap(AlliumJson.plan).fold(fail(_), identity)
-      val outline = cli.parse(root, file).flatMap(AlliumJson.outline).fold(fail(_), identity)
+      val plan = cli.plan(root, file).flatMap(AlliumJson.plan).fold(e => fail(e.getMessage, e), identity)
+      val outline = cli.parse(root, file).flatMap(AlliumJson.outline).fold(e => fail(e.getMessage, e), identity)
       // Surface @guarantee and contract @invariant: `allium plan` has no obligation for them.
       SpecPlan(name, AnnotationObligations.add(plan, outline))
     }
 
     val features = Feature.readAll(root.resolve("features"), root)
-    def data[A](f: String)(decode: String => Either[String, List[A]]): List[A] =
-      Option(root.resolve(f)).filter(Files.exists(_)).toList.flatMap(p => decode(Files.readString(p)).fold(fail(_), identity))
+    def data[A](f: String)(decode: String => Either[AlliumJsonError, List[A]]): List[A] =
+      Option(root.resolve(f)).filter(Files.exists(_)).toList.flatMap(p => decode(Files.readString(p)).fold(e => fail(e.getMessage, e), identity))
     val outOfScope = data(Layout.default.outOfScopeFile)(AlliumJson.outOfScope)
     val superseded = data(Layout.default.supersededFile)(AlliumJson.superseded)
 
@@ -187,6 +187,18 @@ the CLI archives, so `Release` pins their checksums. For another version, pass y
 
 The CLI exits non-zero on warnings and on error diagnostics, and still prints its JSON report. So only an empty stdout
 is an error.
+
+### Errors
+
+Every operation that can fail returns `Either[E, A]`, where `E` is the module's error type, an `Exception`:
+
+- `allium-cli`: `AlliumCliError` — `UnsupportedPlatform`, `NoChecksum`, `ChecksumMismatch`, `DownloadFailed`,
+  `IoFailed`, `CommandFailed` (with the CLI's `Result`);
+- `allium-circe`: `AlliumJsonError`, with the jawn parsing or circe decoding failure as its cause;
+- `allium-scalacheck`: `PropertyFailed`, with the ScalaCheck `Test.Result`.
+
+`cli.plan(root, file).flatMap(AlliumJson.plan)` is an `Either[Exception, Plan]`. In a test, fail with the message and
+keep the cause: `.fold(e => fail(e.getMessage, e), identity)`.
 
 ## Development
 

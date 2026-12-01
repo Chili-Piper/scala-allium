@@ -27,7 +27,8 @@ class DataFileCodecsSuite extends munit.FunSuite {
   }
 
   test("out of scope: malformed entries are errors") {
-    def error(entry: String): String = AlliumJson.outOfScope(s"[$entry]").swap.getOrElse(fail("expected an error"))
+    def error(entry: String): String =
+      AlliumJson.outOfScope(s"[$entry]").swap.map(_.getMessage).getOrElse(fail("expected an error"))
     assert(error("""{"obligation": "value-equality.V", "reason": "r"}""").contains("an obligation needs a spec"))
     assert(error("""{"spec": "001-a", "reason": "r"}""").contains("exactly one of obligation, category"))
     assert(
@@ -56,7 +57,8 @@ class DataFileCodecsSuite extends munit.FunSuite {
   }
 
   test("superseded: an empty `by` and unknown fields are errors") {
-    def error(entry: String): String = AlliumJson.superseded(s"[$entry]").swap.getOrElse(fail("expected an error"))
+    def error(entry: String): String =
+      AlliumJson.superseded(s"[$entry]").swap.map(_.getMessage).getOrElse(fail("expected an error"))
     assert(error("""{"spec": "001-a", "construct": "Old", "by": []}""").contains("names no superseding rule"))
     assert(
       error("""{"spec": "001-a", "construct": "Old", "by": [{"spec": "002-b", "rule": "New"}]}""")
@@ -78,7 +80,7 @@ class DataFileCodecsSuite extends munit.FunSuite {
       AlliumJson
         .pending("""[{"spec": "001-a", "obligation": "x", "reason": "r", "owner": "me"}]""")
         .swap
-        .exists(_.contains("unknown fields owner")),
+        .exists(_.getMessage.contains("unknown fields owner")),
     )
     assert(AlliumJson.pending("""[{"spec": "001-a", "reason": "r"}]""").isLeft)
   }

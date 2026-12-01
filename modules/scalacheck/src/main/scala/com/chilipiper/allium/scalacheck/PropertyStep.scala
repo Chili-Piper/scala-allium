@@ -1,6 +1,5 @@
 package com.chilipiper.allium.scalacheck
 
-import org.scalacheck.util.Pretty
 import org.scalacheck.{Prop, Test}
 
 /** Runs a ScalaCheck property inside a test that is not a ScalaCheck test: a Cucumber step ("for any …"), a ScalaTest
@@ -8,7 +7,7 @@ import org.scalacheck.{Prop, Test}
   *
   * {{{
   * Then("""it is a Super Admin's, an ordinary user's, or manages at least one workspace""") { () =>
-  *   PropertyStep.check("WorkspaceManagerGrantsHaveWorkspaces", sessions)(holds).left.foreach(fail(_))
+  *   PropertyStep.check("WorkspaceManagerGrantsHaveWorkspaces", sessions)(holds).left.foreach(e => fail(e.getMessage, e))
   * }
   * }}}
   */
@@ -18,9 +17,13 @@ object PropertyStep {
   val DefaultMinSuccessfulTests: Int = 500
 
   /** `Right(())` when the property passed, else `Left` with the name, the counterexample and its labels. */
-  def check(name: String, prop: Prop, minSuccessfulTests: Int = DefaultMinSuccessfulTests): Either[String, Unit] = {
+  def check(
+      name: String,
+      prop: Prop,
+      minSuccessfulTests: Int = DefaultMinSuccessfulTests,
+  ): Either[PropertyFailed, Unit] = {
     val result = Test.check(Test.Parameters.default.withMinSuccessfulTests(minSuccessfulTests), prop)
-    Either.cond(result.passed, (), s"$name: ${Pretty.pretty(result, Pretty.Params(1))}")
+    Either.cond(result.passed, (), PropertyFailed(name, result))
   }
 
 }

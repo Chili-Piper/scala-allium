@@ -12,9 +12,11 @@ class PropertyStepSuite extends munit.FunSuite {
   test("a property that fails is Left with its name, the counterexample and the labels") {
     val result = PropertyStep.check("small", Prop.forAll(Gen.choose(0, 100))(i => (i < 50) :| s"i = $i"))
     result match {
-      case Left(message) =>
-        assert(message.startsWith("small: Falsified"), message)
-        assert(message.contains("i = "), message)
+      case Left(e) =>
+        assertEquals(e.name, "small")
+        assert(!e.result.passed)
+        assert(e.getMessage.startsWith("small: Falsified"), e.getMessage)
+        assert(e.getMessage.contains("i = "), e.getMessage)
       case Right(()) => fail("expected a failure")
     }
   }

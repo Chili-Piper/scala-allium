@@ -8,7 +8,7 @@ import io.circe.Json
 class AlliumLintSuite extends munit.FunSuite {
 
   private def ast(text: String): Json =
-    TestCli.cli.parseText(text).flatMap(AlliumJson.single).fold(e => fail(e), identity)
+    TestCli.cli.parseText(text).flatMap(AlliumJson.single).fold(e => fail(e.getMessage, e), identity)
 
   test("an `alias/config.param` must name a parameter of the aliased spec's config block") {
     val a = ast("-- allium: 3\nconfig {\n    issuer: String\n}\n")

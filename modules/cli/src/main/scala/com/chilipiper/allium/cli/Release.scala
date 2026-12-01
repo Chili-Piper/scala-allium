@@ -21,27 +21,27 @@ object Target {
   val WindowsX64: Target = Target("x86_64-pc-windows-msvc")
 
   /** The target of this JVM's OS and architecture. */
-  def current: Either[String, Target] = of(sys.props.getOrElse("os.name", ""), sys.props.getOrElse("os.arch", ""))
+  def current: Either[AlliumCliError, Target] =
+    of(sys.props.getOrElse("os.name", ""), sys.props.getOrElse("os.arch", ""))
 
-  def of(osName: String, osArch: String): Either[String, Target] = {
+  def of(osName: String, osArch: String): Either[AlliumCliError, Target] = {
     val os = osName.toLowerCase
     val arch = osArch match {
-      case "amd64" | "x86_64"  => Right("x86_64")
-      case "aarch64" | "arm64" => Right("aarch64")
-      case other               => Left(s"allium: unsupported architecture $other")
+      case "amd64" | "x86_64"  => Some("x86_64")
+      case "aarch64" | "arm64" => Some("aarch64")
+      case _                   => None
     }
-    arch.flatMap { a =>
+    val target = arch.flatMap { a =>
       if (os.contains("linux"))
-        Right(Target(s"$a-unknown-linux-gnu"))
+        Some(Target(s"$a-unknown-linux-gnu"))
       else if (os.contains("mac"))
-        Right(Target(s"$a-apple-darwin"))
+        Some(Target(s"$a-apple-darwin"))
       else if (os.contains("windows") && a == "x86_64")
-        Right(WindowsX64)
-      else if (os.contains("windows"))
-        Left(s"allium: unsupported architecture $osArch on $osName")
+        Some(WindowsX64)
       else
-        Left(s"allium: unsupported OS $osName")
+        None
     }
+    target.toRight(AlliumCliError.UnsupportedPlatform(osName, osArch))
   }
 }
 

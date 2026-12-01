@@ -14,8 +14,8 @@ class AlliumCliSuite extends munit.FunSuite {
     assertEquals(Target.of("Windows 11", "amd64"), Right(Target.WindowsX64))
     assertEquals(Target.of("Windows Server 2022", "x86_64"), Right(Target.WindowsX64))
     assertEquals(Target.of("WINDOWS 10", "amd64"), Right(Target.WindowsX64))
-    assertEquals(Target.of("Windows 11", "aarch64"), Left("allium: unsupported architecture aarch64 on Windows 11"))
-    assert(Target.of("Linux", "riscv64").isLeft)
+    assertEquals(Target.of("Windows 11", "aarch64"), Left(AlliumCliError.UnsupportedPlatform("Windows 11", "aarch64")))
+    assertEquals(Target.of("Linux", "riscv64"), Left(AlliumCliError.UnsupportedPlatform("Linux", "riscv64")))
     assert(Target.of("FreeBSD", "amd64").isLeft)
   }
 
@@ -142,7 +142,12 @@ class AlliumCliSuite extends munit.FunSuite {
     val dir = Files.createTempDirectory("allium-cli")
     val wrong = Release.latest.copy(checksums = Release.latest.checksums.map { case (t, _) => t -> ("0" * 64) })
     val result = AlliumCli.download(wrong, dir)
-    assert(result.left.exists(_.contains("expected 0000")), result)
+    result match {
+      case Left(e: AlliumCliError.ChecksumMismatch) =>
+        assertEquals(e.expected, "0" * 64)
+        assert(e.getMessage.contains("expected 0000"), e.getMessage)
+      case other => fail(s"expected a checksum mismatch, got $other")
+    }
     assert(Files.notExists(dir.resolve(wrong.version)) || Files.list(dir.resolve(wrong.version)).count() == 0L)
   }
 
@@ -153,6 +158,16 @@ class AlliumCliSuite extends munit.FunSuite {
     val broken = cli.parseText("rule A {\n")
     assert(broken.exists(_.contains("expected '}'")), broken)
     assert(AlliumCli.at(cli.binary).isRight)
+    assert(AlliumCli.at(cli.binary.resolveSibling("missing")).left.exists(_.isInstanceOf[AlliumCliError.IoFailed]))
+  }
+
+  test("a run that prints nothing fails with its result") {
+    val result = AlliumCli.Result(List("plan", "x.allium"), 2, " \n", "boom")
+    assertEquals(result.json, Left(AlliumCliError.CommandFailed(result)))
+    assertEquals(
+      result.json.left.map(_.getMessage),
+      Left("allium plan x.allium exited with 2 and printed nothing:\nboom"),
+    )
   }
 
 }
