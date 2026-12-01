@@ -36,7 +36,7 @@ class AnnotationObligationsSuite extends munit.FunSuite {
 
   test("a guarantee of a surface and an invariant of a contract are obligations, with the upstream ids") {
     assertEquals(
-      AnnotationObligations.of(outline).map(o => (o.id.value, o.category, o.construct)),
+      AnnotationObligations.of(outline).map(o => (o.id.value, o.category, o.construct.value)),
       List(
         (
           "surface-guarantee.OAuthDiscovery.IssuerMatchesConfig",
@@ -60,7 +60,7 @@ class AnnotationObligationsSuite extends munit.FunSuite {
     val fromCli = Obligation(
       ObligationId("surface-guarantee.OAuthDiscovery.ReadOnly"),
       "surface_guarantee",
-      "OAuthDiscovery.ReadOnly",
+      ConstructName("OAuthDiscovery.ReadOnly"),
       "from the CLI",
       None,
     )

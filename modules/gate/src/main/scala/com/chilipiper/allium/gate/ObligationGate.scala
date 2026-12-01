@@ -4,7 +4,7 @@ import com.chilipiper.allium.circe.{AlliumJson, AlliumJsonError}
 import com.chilipiper.allium.cli.AlliumCli
 import com.chilipiper.allium.coverage._
 import com.chilipiper.allium.lint.AlliumLint
-import com.chilipiper.allium.model.SpecName
+import com.chilipiper.allium.model.{DiagnosticCode, SpecName}
 import io.circe.Json
 
 import java.nio.file.{Files, Path}
@@ -30,7 +30,7 @@ final class ObligationGate private (
     cli: AlliumCli,
     root: Path,
     settings: Settings,
-    fatalCodes: Set[String],
+    fatalCodes: Set[DiagnosticCode],
     specs: ObligationGate.Specs,
 ) {
 
@@ -51,7 +51,7 @@ final class ObligationGate private (
   }
 
   /** The warning codes of `allium check` that [[lint]] reports. Default: `AlliumLint.DefaultFatalCodes`. */
-  def withFatalCodes(fatalCodes: Set[String]): ObligationGate =
+  def withFatalCodes(fatalCodes: Set[DiagnosticCode]): ObligationGate =
     new ObligationGate(cli, root, settings, fatalCodes, specs)
 
   /** Reconciles the obligations of every spec with `tags`.

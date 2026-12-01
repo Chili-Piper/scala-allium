@@ -1,6 +1,6 @@
 package com.chilipiper.allium.lint
 
-import com.chilipiper.allium.model.{CheckReport, Diagnostic, SpecName}
+import com.chilipiper.allium.model.{CheckReport, Diagnostic, DiagnosticCode, SpecName}
 import io.circe.Json
 
 /** Checks that the `allium` CLI does not make (yet). */
@@ -9,10 +9,11 @@ object AlliumLint {
   /** Warning codes that are as fatal as errors: a bare `config.x` that the spec's own config block does not declare,
     * and a `use` path that does not resolve.
     */
-  val DefaultFatalCodes: Set[String] = Set("allium.config.undefinedReference", "allium.use.unresolvedPath")
+  val DefaultFatalCodes: Set[DiagnosticCode] =
+    Set(DiagnosticCode("allium.config.undefinedReference"), DiagnosticCode("allium.use.unresolvedPath"))
 
   /** The diagnostics of `allium check` that fail the gate: every error, and every diagnostic with a fatal code. */
-  def failing(reports: List[CheckReport], fatalCodes: Set[String] = DefaultFatalCodes): List[Diagnostic] =
+  def failing(reports: List[CheckReport], fatalCodes: Set[DiagnosticCode] = DefaultFatalCodes): List[Diagnostic] =
     reports.flatMap(_.diagnostics).filter(d => d.isError || d.code.exists(fatalCodes.contains))
 
   /** Every `alias/config.param` in the `allium parse` AST of `spec` whose `param` the `config` block of the aliased

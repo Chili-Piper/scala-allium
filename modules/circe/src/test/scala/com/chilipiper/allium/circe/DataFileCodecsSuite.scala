@@ -19,8 +19,8 @@ class DataFileCodecsSuite extends munit.FunSuite {
       Right(
         List(
           OutOfScope(Some(A), Selector.Id(ObligationId("value-equality.V")), "case class"),
-          OutOfScope(Some(A), Selector.Kind("config-default"), "configuration"),
-          OutOfScope(None, Selector.Kind("surface-exposure"), "no UI"),
+          OutOfScope(Some(A), Selector.Kind(ObligationKind("config-default")), "configuration"),
+          OutOfScope(None, Selector.Kind(ObligationKind("surface-exposure")), "no UI"),
         ),
       ),
     )
@@ -48,8 +48,8 @@ class DataFileCodecsSuite extends munit.FunSuite {
       Right(
         List(
           Supersession(
-            ConstructRef(A, "Old"),
-            List(ConstructRef(B, "New"), ConstructRef(B, "Newer")),
+            ConstructRef(A, ConstructName("Old")),
+            List(ConstructRef(B, ConstructName("New")), ConstructRef(B, ConstructName("Newer"))),
           ),
         ),
       ),

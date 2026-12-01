@@ -93,9 +93,9 @@ class AlliumJsonSuite extends munit.FunSuite {
     val dir = Files.createTempDirectory("allium")
     Files.writeString(dir.resolve("x.allium"), spec)
     val plan = TestCli.cli.plan(dir, Paths.get("x.allium")).flatMap(AlliumJson.plan).orThrow
-    val later = plan.obligations.filter(_.construct == "Later")
+    val later = plan.obligations.filter(_.construct == ConstructName("Later"))
     assert(later.exists(_.id == ObligationId("rule-success.Later")), later)
-    assert(later.exists(_.kind == "rule-failure"), later)
+    assert(later.exists(_.kind == ObligationKind("rule-failure")), later)
     assert(later.forall(_.span.isDefined))
     assertEquals(
       later.find(_.id == ObligationId("rule-failure.Later.1")).flatMap(_.expression),
@@ -123,7 +123,7 @@ class AlliumJsonSuite extends munit.FunSuite {
       AlliumJson.plan(
         """{"obligations": [{"id": "a.B", "category": "c", "source_construct": "B", "description": "d"}]}""",
       ),
-      Right(Plan(List(Obligation(ObligationId("a.B"), "c", "B", "d", None)), Nil)),
+      Right(Plan(List(Obligation(ObligationId("a.B"), "c", ConstructName("B"), "d", None)), Nil)),
     )
   }
 

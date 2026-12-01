@@ -23,7 +23,7 @@ object AlliumCodecs {
   implicit val diagnosticDecoder: Decoder[Diagnostic] =
     (c: HCursor) =>
       for {
-        code <- c.get[Option[String]]("code")
+        code <- c.get[Option[String]]("code").map(_.map(DiagnosticCode(_)))
         severity <- c.get[Severity]("severity")
         message <- c.get[String]("message")
         location <- c.get[Option[Location]]("location")
@@ -45,7 +45,7 @@ object AlliumCodecs {
       for {
         id <- c.get[ObligationId]("id")
         category <- c.get[String]("category")
-        construct <- c.get[String]("source_construct")
+        construct <- c.get[String]("source_construct").map(ConstructName(_))
         description <- c.get[String]("description")
         span <- c.downField("source_span").success.fold[Decoder.Result[Option[Span]]](Right(None))(optionalSpan(_))
         expression <- c.get[Option[String]]("expression")

@@ -5,7 +5,7 @@ import com.chilipiper.allium.model._
 /** The `allium plan` of one spec. */
 final case class SpecPlan(spec: SpecName, plan: Plan) {
   lazy val byId: Map[ObligationId, Obligation] = plan.obligations.map(o => o.id -> o).toMap
-  lazy val constructs: Set[String] = plan.obligations.map(_.construct).toSet
+  lazy val constructs: Set[ConstructName] = plan.obligations.map(_.construct).toSet
 
   def show(o: Obligation): String =
     s"${o.id} — ${o.description}" + o.expression.fold("")(e => s" [${SpecPlan.shorten(e)}]")

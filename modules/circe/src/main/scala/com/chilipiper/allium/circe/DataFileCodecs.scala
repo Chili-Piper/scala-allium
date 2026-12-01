@@ -1,6 +1,6 @@
 package com.chilipiper.allium.circe
 
-import com.chilipiper.allium.model.{ConstructRef, ObligationId, OutOfScope, Pending, Selector, SpecName, Supersession}
+import com.chilipiper.allium.model._
 import io.circe.{ACursor, Decoder, DecodingFailure, HCursor}
 
 /** Decoders for the data files of the coverage gate. People write these files by hand, so an unknown field is an error:
@@ -33,7 +33,7 @@ object DataFileCodecs {
         selector <- (s, obligation, category) match {
           case (Some(_), Some(id), None) => Right(Selector.Id(ObligationId(id)))
           case (None, Some(_), None)     => Left(DecodingFailure("an obligation needs a spec", c.history))
-          case (_, None, Some(kind))     => Right(Selector.Kind(kind))
+          case (_, None, Some(kind))     => Right(Selector.Kind(ObligationKind(kind)))
           case _ => Left(DecodingFailure("expected exactly one of obligation, category", c.history))
         }
       } yield OutOfScope(s, selector, reason)
@@ -44,7 +44,7 @@ object DataFileCodecs {
         _ <- only(c, Set("spec", "construct"))
         s <- spec(c.downField("spec"))
         construct <- c.get[String]("construct")
-      } yield ConstructRef(s, construct)
+      } yield ConstructRef(s, ConstructName(construct))
 
   /** `{"spec": "001-a", "construct": "Old", "by": [{"spec": "002-b", "construct": "New"}]}`; `by` is not empty. */
   implicit val supersessionDecoder: Decoder[Supersession] =
@@ -55,7 +55,7 @@ object DataFileCodecs {
         construct <- c.get[String]("construct")
         by <- c.get[List[ConstructRef]]("by")(Decoder.decodeList(constructRefDecoder))
         _ <- if (by.isEmpty) Left(DecodingFailure("`by` names no superseding rule", c.history)) else Right(())
-      } yield Supersession(ConstructRef(s, construct), by)
+      } yield Supersession(ConstructRef(s, ConstructName(construct)), by)
 
   /** `{"spec": "001-a", "obligation": "surface-guarantee.S.G", "reason": "…"}`: a known gap. */
   implicit val pendingDecoder: Decoder[Pending] =

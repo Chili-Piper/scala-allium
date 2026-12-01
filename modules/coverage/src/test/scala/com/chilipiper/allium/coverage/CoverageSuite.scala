@@ -5,7 +5,13 @@ import com.chilipiper.allium.model._
 class CoverageSuite extends munit.FunSuite {
 
   private def ob(id: String, construct: String): Obligation =
-    Obligation(ObligationId(id), id.takeWhile(_ != '.').replace('-', '_'), construct, s"verify $id", None)
+    Obligation(
+      ObligationId(id),
+      id.takeWhile(_ != '.').replace('-', '_'),
+      ConstructName(construct),
+      s"verify $id",
+      None,
+    )
 
   private val A = SpecName("001-a")
   private val B = SpecName("002-b")
@@ -28,7 +34,7 @@ class CoverageSuite extends munit.FunSuite {
 
   private val b = SpecPlan(B, Plan(List(ob("rule-success.New", "New"), ob("rule-failure.New.1", "New")), Nil))
 
-  private def ref(spec: SpecName, construct: String) = ConstructRef(spec, construct)
+  private def ref(spec: SpecName, construct: String) = ConstructRef(spec, ConstructName(construct))
 
   private val oldByB = Supersession(ref(A, "Old"), List(ref(B, "New")))
 
@@ -142,7 +148,7 @@ class CoverageSuite extends munit.FunSuite {
       tags = tags,
       outOfScope = List(
         OutOfScope(Some(A), Selector.Id(ObligationId("value-equality.V")), "case class"),
-        OutOfScope(None, Selector.Kind("surface-exposure"), "not rendered"),
+        OutOfScope(None, Selector.Kind(ObligationKind("surface-exposure")), "not rendered"),
       ),
     )
     assertEquals(r.problems, Nil)
@@ -157,7 +163,7 @@ class CoverageSuite extends munit.FunSuite {
       outOfScope = List(
         OutOfScope(Some(A), Selector.Id(ObligationId("value-equality.V")), "case class"),
         OutOfScope(Some(A), Selector.Id(ObligationId("value-equality.Gone")), "case class"),
-        OutOfScope(Some(SpecName("009-z")), Selector.Kind("value-equality"), "case class"),
+        OutOfScope(Some(SpecName("009-z")), Selector.Kind(ObligationKind("value-equality")), "case class"),
       ),
     )
     assertEquals(r.problems.size, 3, r.problems)

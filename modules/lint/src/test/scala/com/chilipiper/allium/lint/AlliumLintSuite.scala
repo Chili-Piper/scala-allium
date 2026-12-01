@@ -33,7 +33,7 @@ class AlliumLintSuite extends munit.FunSuite {
   }
 
   test("errors and fatal warning codes fail; other warnings do not") {
-    def d(severity: Severity, code: Option[String]) = Diagnostic(code, severity, "m", None, None)
+    def d(severity: Severity, code: Option[String]) = Diagnostic(code.map(DiagnosticCode(_)), severity, "m", None, None)
     val reports = List(
       CheckReport(
         Some("specs/a.allium"),

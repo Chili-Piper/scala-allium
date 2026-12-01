@@ -4,13 +4,27 @@ package com.chilipiper.allium.model
 final case class ObligationId(value: String) extends AnyVal {
 
   /** The id up to its first dot: `rule-failure` for `rule-failure.RefreshAccessToken.3`. */
-  def kind: String = value.takeWhile(_ != '.')
+  def kind: ObligationKind = ObligationKind(value.takeWhile(_ != '.'))
 
   override def toString: String = value
 }
 
 object ObligationId {
   implicit val ordering: Ordering[ObligationId] = Ordering.by(_.value)
+}
+
+/** The kind of an obligation, the first part of its id: `rule-failure`, `entity-fields`, `surface-guarantee`, … */
+final case class ObligationKind(value: String) extends AnyVal {
+  override def toString: String = value
+}
+
+/** The name of a spec construct: a rule, an entity, a surface, `Surface.Guarantee`, … */
+final case class ConstructName(value: String) extends AnyVal {
+  override def toString: String = value
+}
+
+object ConstructName {
+  implicit val ordering: Ordering[ConstructName] = Ordering.by(_.value)
 }
 
 /** An obligation of `allium plan`: a behaviour of the spec that a test must verify.
@@ -26,12 +40,12 @@ object ObligationId {
 final case class Obligation(
     id: ObligationId,
     category: String,
-    construct: String,
+    construct: ConstructName,
     description: String,
     span: Option[Span],
     expression: Option[String] = None,
 ) {
-  def kind: String = id.kind
+  def kind: ObligationKind = id.kind
 }
 
 /** The output of `allium plan` for one spec. */

@@ -22,12 +22,17 @@ object Severity {
     }
 }
 
+/** The code of a diagnostic, for example `allium.config.undefinedReference`. */
+final case class DiagnosticCode(value: String) extends AnyVal {
+  override def toString: String = value
+}
+
 /** A 1-based position in a spec file (`allium check`). */
 final case class Location(file: Option[String], line: Option[Int], column: Option[Int])
 
 /** A diagnostic of the `allium` CLI. `check` gives a [[Location]], `parse` and `plan` give a [[Span]]. */
 final case class Diagnostic(
-    code: Option[String],
+    code: Option[DiagnosticCode],
     severity: Severity,
     message: String,
     location: Option[Location],
@@ -38,6 +43,6 @@ final case class Diagnostic(
   /** `file:line: code: message`, with the parts that are known. */
   def show: String = {
     val where = location.toList.flatMap(l => l.file.toList ++ l.line.map(_.toString).toList).mkString(":")
-    (List(where).filter(_.nonEmpty) ++ code.toList :+ message).mkString(": ")
+    (List(where).filter(_.nonEmpty) ++ code.map(_.value).toList :+ message).mkString(": ")
   }
 }

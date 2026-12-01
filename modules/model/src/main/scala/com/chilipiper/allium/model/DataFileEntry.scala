@@ -1,12 +1,12 @@
 package com.chilipiper.allium.model
 
 /** A spec construct, shown as `<spec>/<Construct>`. */
-final case class ConstructRef(spec: SpecName, construct: String) {
+final case class ConstructRef(spec: SpecName, construct: ConstructName) {
   def show: String = s"$spec/$construct"
 }
 
 object ConstructRef {
-  implicit val ordering: Ordering[ConstructRef] = Ordering.by(r => (r.spec.value, r.construct))
+  implicit val ordering: Ordering[ConstructRef] = Ordering.by(r => (r.spec.value, r.construct.value))
 }
 
 sealed trait Selector extends Product with Serializable {
@@ -21,7 +21,7 @@ object Selector {
   final case class Id(id: ObligationId) extends Selector
 
   /** Every obligation whose id starts with `<kind>.`. */
-  final case class Kind(kind: String) extends Selector
+  final case class Kind(kind: ObligationKind) extends Selector
 }
 
 /** Obligations that are out of scope by decision. `spec` is `None` for every spec (only with a `Selector.Kind`). */

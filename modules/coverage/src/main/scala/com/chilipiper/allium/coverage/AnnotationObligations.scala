@@ -61,7 +61,7 @@ object AnnotationObligations {
     Obligation(
       ObligationId(id),
       category,
-      construct,
+      ConstructName(construct),
       description,
       Some(a.span),
       Some(a.body.mkString(" ")).filter(_.nonEmpty),
