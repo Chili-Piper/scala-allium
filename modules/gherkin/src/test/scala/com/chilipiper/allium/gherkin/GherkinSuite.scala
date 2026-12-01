@@ -1,6 +1,6 @@
 package com.chilipiper.allium.gherkin
 
-import com.chilipiper.allium.model.{Layout, Marker, ObligationId, Problem, SourceLocation, SpecName}
+import com.chilipiper.allium.model.{Marker, ObligationId, Problem, SourceLocation, SpecName}
 
 import java.nio.file.{Files, Path, Paths}
 
@@ -142,7 +142,7 @@ class GherkinSuite extends munit.FunSuite {
       GherkinCoverage.markers(List(f)).map(_.show),
       List("features/001-x/y.feature:4: @obligation:rule-success.R"),
     )
-    assertEquals(GherkinCoverage.markers(List(f), Layout(featuresDir = Paths.get("other"))), Nil)
+    assertEquals(GherkinCoverage.markers(List(f), Paths.get("other")), Nil)
     assertEquals(GherkinCoverage.markers(List(f), prefix = "@ob:"), Nil)
   }
 
@@ -221,14 +221,28 @@ class GherkinSuite extends munit.FunSuite {
     )
   }
 
-  test("an unreadable feature file is a problem; the features directory comes from the layout") {
+  test("a feature belongs to the spec of the first directory under the features directory") {
+    val dir = Paths.get("app", "features")
+    assertEquals(
+      GherkinCoverage.specOf(Paths.get("app", "features", "001-a", "sub", "x.feature"), dir),
+      Some(SpecName("001-a")),
+    )
+    assertEquals(
+      GherkinCoverage.specOf(Paths.get("app", "features", "001-a", "x.feature"), dir),
+      Some(SpecName("001-a")),
+    )
+    assertEquals(GherkinCoverage.specOf(Paths.get("app", "features", "x.feature"), dir), None)
+    assertEquals(GherkinCoverage.specOf(Paths.get("features", "001-a", "x.feature"), dir), None)
+    assertEquals(GherkinCoverage.specOf(Paths.get("features", "001-a", "x.feature")), Some(SpecName("001-a")))
+  }
+
+  test("an unreadable feature file is a problem; the features directory is a parameter") {
     val root = Files.createTempDirectory("allium-features")
     val dir = root.resolve("app").resolve("features").resolve("001-x")
     Files.createDirectories(dir)
     Files.writeString(dir.resolve("ok.feature"), "Feature: F\n\n  Scenario: s\n    Given x\n")
     Files.createDirectory(dir.resolve("dir.feature"))
-    val layout = Layout(featuresDir = Paths.get("app", "features"))
-    val features = Feature.readAll(root, layout)
+    val features = Feature.readAll(root, Paths.get("app", "features"))
     assertEquals(features.map(_.path), List(Paths.get("app", "features", "001-x", "ok.feature")))
     assertEquals(features.map(_.name), List(Some("F")))
     val missing = Feature.read(root, Paths.get("app", "features", "001-x", "gone.feature"))

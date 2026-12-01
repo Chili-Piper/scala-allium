@@ -20,11 +20,11 @@ class ObligationCoverageSuite extends munit.FunSuite {
     ObligationGate(AlliumCli.download(Release.latest, build.resolve("target/allium-cli")).orThrow, root)
   }
 
-  private def features: List[Feature] = Feature.readAll(gate.root, gate.layout)
+  private def features: List[Feature] = Feature.readAll(gate.root)
 
   private def result(markerFilter: Marker => Boolean = _ => true): Reconciliation =
     gate
-      .run(GherkinCoverage.markers(features, gate.layout).filter(markerFilter), GherkinCoverage.problems(features))
+      .run(GherkinCoverage.markers(features).filter(markerFilter), GherkinCoverage.problems(features))
       .orThrow
 
   test("every obligation of the fixture is covered, superseded or out of scope") {
@@ -50,8 +50,7 @@ class ObligationCoverageSuite extends munit.FunSuite {
     assert(problems.head.startsWith("specs/002-orders-v2.allium: rule-failure.PlaceOrderChecked.2 — "), problems)
     assert(
       problems.head.endsWith(
-        "no test is tagged obligation:rule-failure.PlaceOrderChecked.2 " +
-          "(@obligation:rule-failure.PlaceOrderChecked.2 on a scenario in features/002-orders-v2/)",
+        "no test carries a marker for rule-failure.PlaceOrderChecked.2",
       ),
       problems,
     )

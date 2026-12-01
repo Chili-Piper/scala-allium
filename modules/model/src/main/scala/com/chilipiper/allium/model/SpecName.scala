@@ -16,7 +16,7 @@ object SpecName {
   private def problem(value: String): Option[String] =
     if (value.isEmpty) Some("a spec name is not empty")
     else if (value.exists(c => c == '/' || c == '\\')) Some(s"a spec name has no path separator: $value")
-    else if (value.endsWith(".allium")) Some(s"a spec name has no .allium suffix: $value")
+    else if (value.endsWith(Layout.SpecSuffix)) Some(s"a spec name has no ${Layout.SpecSuffix} suffix: $value")
     else None
 }
 

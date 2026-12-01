@@ -128,20 +128,14 @@ object ObligationGate {
           val stream = Files.walk(dir)
           try
             stream.iterator.asScala
-              .filter(p => Files.isRegularFile(p) && p.getFileName.toString.endsWith(".allium"))
+              .filter(p => Files.isRegularFile(p) && p.getFileName.toString.endsWith(Layout.SpecSuffix))
               .map(root.relativize(_))
               .toList
               .sorted
           finally stream.close()
         }.flatMap { files =>
           val (top, nested) = files.partition(f => Option(f.getParent).contains(layout.specsDir.normalize))
-          traverse(top) { f =>
-            SpecName
-              .parse(f.getFileName.toString.stripSuffix(".allium"))
-              .left
-              .map(ObligationGateError.BadSpecName(f, _))
-              .map(layout.spec)
-          }.flatMap(specs =>
+          traverse(top)(f => layout.specOf(f).left.map(ObligationGateError.BadSpecName(f, _))).flatMap(specs =>
             if (specs.isEmpty) Left(ObligationGateError.NoSpecs(layout.specsDir)) else Right(Found(specs, nested)),
           )
         }

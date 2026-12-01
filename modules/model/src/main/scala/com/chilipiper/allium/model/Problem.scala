@@ -34,16 +34,13 @@ object Problem {
     def message: String = s"duplicate obligation id $id"
   }
 
-  /** No test covers the obligation, and no data file excludes it. The marker depends on the test: `@obligation:<id>` on
-    * a Gherkin scenario in `features`, `obligation:<id>` on a munit or ScalaTest test.
-    */
-  final case class MissingObligation(spec: SpecRef, obligation: Obligation, features: Path) extends Problem {
+  /** No test carries a marker for the obligation, and no data file excludes it. */
+  final case class MissingObligation(spec: SpecRef, obligation: Obligation) extends Problem {
     def location: Option[SourceLocation] = file(spec.file)
     def message: String = {
       val id = obligation.id
       val expression = obligation.expression.fold("")(e => s" [${shorten(e)}]")
-      s"$id — ${obligation.description}$expression: no test is tagged obligation:$id " +
-        s"(@obligation:$id on a scenario in ${shown(features)}/)"
+      s"$id — ${obligation.description}$expression: no test carries a marker for $id"
     }
   }
 

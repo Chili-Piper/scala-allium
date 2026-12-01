@@ -106,7 +106,7 @@ class CoverageSuite extends munit.FunSuite {
       shown(r),
       List(
         "specs/001-a.allium: rule-failure.R.1 — verify rule-failure.R.1 [x != null]: " +
-          "no test is tagged obligation:rule-failure.R.1 (@obligation:rule-failure.R.1 on a scenario in features/001-a/)",
+          "no test carries a marker for rule-failure.R.1",
       ),
     )
     r.problems match {
@@ -137,7 +137,7 @@ class CoverageSuite extends munit.FunSuite {
   test("a long expression is shortened in the message") {
     val o = ob("rule-failure.R.1", "R").copy(expression = Some("x" * 200))
     val message =
-      Problem.MissingObligation(Layout.default.spec(A), o, Paths.get("features", "001-a")).message
+      Problem.MissingObligation(Layout.default.spec(A), o).message
     assert(message.startsWith("rule-failure.R.1 — verify rule-failure.R.1 [" + "x" * 159 + "…]: "), message)
   }
 
@@ -241,14 +241,13 @@ class CoverageSuite extends munit.FunSuite {
     val r = Coverage.reconcile(
       List(SpecPlan(SpecName("x"), TestPlan(None, List(ob("rule-success.R", "R")), Nil))),
       Nil,
-      layout = Layout(specsDir = Paths.get("spec"), featuresDir = Paths.get("src", "test", "features")),
+      layout = Layout(specsDir = Paths.get("spec")),
       specOrder = SpecOrder.any,
     )
     assertEquals(
       shown(r),
       List(
-        "spec/x.allium: rule-success.R — verify rule-success.R: no test is tagged obligation:rule-success.R " +
-          "(@obligation:rule-success.R on a scenario in src/test/features/x/)",
+        "spec/x.allium: rule-success.R — verify rule-success.R: no test carries a marker for rule-success.R",
       ),
     )
     val moved = Coverage.reconcile(

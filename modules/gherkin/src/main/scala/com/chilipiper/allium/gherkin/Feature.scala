@@ -1,6 +1,6 @@
 package com.chilipiper.allium.gherkin
 
-import com.chilipiper.allium.model.{Layout, Problem, SourceLocation}
+import com.chilipiper.allium.model.{Problem, SourceLocation}
 import io.cucumber.gherkin.{GherkinDialects, GherkinParser}
 import io.cucumber.messages.types.{Scenario => GherkinScenario, Tag => GherkinTag}
 
@@ -102,9 +102,9 @@ object Feature {
     }
   }
 
-  /** Every `*.feature` file under `layout.featuresDir` of the repository at `root`, sorted by path. */
-  def readAll(root: Path, layout: Layout = Layout.default): List[Feature] = {
-    val dir = root.resolve(layout.featuresDir)
+  /** Every `*.feature` file under `featuresDir` (relative to `root`), sorted by path. */
+  def readAll(root: Path, featuresDir: Path = GherkinCoverage.DefaultFeaturesDir): List[Feature] = {
+    val dir = root.resolve(featuresDir)
     if (!Files.isDirectory(dir))
       Nil
     else
@@ -121,7 +121,7 @@ object Feature {
         finally stream.close()
       } catch {
         case NonFatal(e) =>
-          List(Feature(layout.featuresDir, None, Nil, List(Problem.UnreadableFile(layout.featuresDir, e.toString))))
+          List(Feature(featuresDir, None, Nil, List(Problem.UnreadableFile(featuresDir, e.toString))))
       }
   }
 

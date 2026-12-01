@@ -15,15 +15,10 @@ class LayoutSuite extends munit.FunSuite {
     assertEquals(Layout.default.outOfScopeFile, Paths.get("specs", "plan", "out-of-scope.json"))
   }
 
-  test("a feature belongs to the spec of the first directory under the features directory") {
-    val layout = Layout(featuresDir = Paths.get("app", "features"))
-    assertEquals(
-      layout.specOfFeature(Paths.get("app", "features", "001-a", "sub", "x.feature")),
-      Some(SpecName("001-a")),
-    )
-    assertEquals(layout.specOfFeature(Paths.get("app", "features", "001-a", "x.feature")), Some(SpecName("001-a")))
-    assertEquals(layout.specOfFeature(Paths.get("app", "features", "x.feature")), None)
-    assertEquals(layout.specOfFeature(Paths.get("features", "001-a", "x.feature")), None)
+  test("a spec file is `<specsDir>/<spec>.allium`") {
+    val layout = Layout(specsDir = Paths.get("allium"))
+    assertEquals(layout.specOf(Paths.get("allium", "001-a.allium")), Right(layout.spec(SpecName("001-a"))))
+    assert(layout.specOf(Paths.get("allium", ".allium")).isLeft)
   }
 
   test("a problem without a location is its message") {

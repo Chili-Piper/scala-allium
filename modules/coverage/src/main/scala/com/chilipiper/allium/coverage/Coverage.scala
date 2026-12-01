@@ -120,7 +120,7 @@ object Coverage {
 
     val missing: List[Problem] = reports.flatMap { r =>
       r.obligations.collect { case ObligationStatus(o, Status.Missing) =>
-        Problem.MissingObligation(spec(r.spec), o, layout.featuresOf(r.spec))
+        Problem.MissingObligation(spec(r.spec), o)
       }
     }
     val statusOf: Map[(SpecName, ObligationId), Status] =
