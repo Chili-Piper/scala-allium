@@ -1,0 +1,138 @@
+package com.chilipiper.allium.gate
+
+import com.chilipiper.allium.circe.AlliumJsonError
+import com.chilipiper.allium.cli.{AlliumCli, AlliumCliError, TestCli}
+import com.chilipiper.allium.coverage._
+import com.chilipiper.allium.model.{ObligationId, SpecName}
+
+import java.nio.file.{Files, Path}
+import scala.jdk.CollectionConverters._
+
+/** The gate with the pinned CLI on small repositories in a temporary directory. */
+class ObligationGateSuite extends munit.FunSuite {
+
+  private val spec =
+    """-- allium: 3
+      |
+      |entity Order {
+      |    status: open | placed
+      |}
+      |
+      |rule PlaceOrder {
+      |    when: Place(order)
+      |    requires: order.status = open
+      |    ensures: order.status = placed
+      |}
+      |
+      |surface Checkout {
+      |    facing order: Order
+      |    @guarantee OneOrderPerPlacement
+      |        -- placing twice creates one order
+      |}
+      |""".stripMargin
+
+  private val name = SpecName("001-orders")
+
+  private val repo: FunFixture[Path] = FunFixture(
+    _ => {
+      val root = Files.createTempDirectory("allium-gate")
+      write(root, "specs/001-orders.allium", spec)
+      root
+    },
+    root => {
+      val paths = Files.walk(root)
+      try paths.iterator.asScala.toList.reverse.foreach(Files.deleteIfExists(_))
+      finally paths.close()
+    },
+  )
+
+  private def write(root: Path, file: String, text: String): Unit = {
+    val p = root.resolve(file)
+    Files.createDirectories(p.getParent)
+    Files.writeString(p, text)
+    ()
+  }
+
+  private def gate(root: Path): ObligationGate = ObligationGate(TestCli.cli, root)
+
+  private def run(root: Path, tags: List[Tag] = Nil, problems: List[String] = Nil): Reconciliation =
+    gate(root).run(tags, problems).fold(e => fail(e.getMessage, e), identity)
+
+  private def tag(id: String): Tag = Tag(name, ObligationId(id), "test")
+
+  private def ids(r: Reconciliation): List[String] = r.reports.flatMap(_.statuses.map(_._1.id.value))
+
+  repo.test("without tags every obligation is missing; with them the gate is clean") { root =>
+    val bare = run(root)
+    assert(ids(bare).contains("rule-success.PlaceOrder"), ids(bare))
+    // From `allium parse`, not `allium plan`.
+    assert(ids(bare).contains("surface-guarantee.Checkout.OneOrderPerPlacement"), ids(bare))
+    assert(!bare.isClean)
+    assertEquals(bare.problems.size, ids(bare).size, bare.summary)
+    assert(bare.problems.forall(_.startsWith("specs/001-orders.allium: ")), bare.problems)
+
+    val covered = run(root, ids(bare).map(tag))
+    assert(covered.isClean, covered.summary)
+    assertEquals(covered.reports.map(_.spec), List(name))
+    assertEquals(covered.reports.head.missing, 0)
+  }
+
+  repo.test("the data files are read; the caller's problems come first") { root =>
+    val all = ids(run(root))
+    val rest = all.filterNot(_.startsWith("entity-fields."))
+    write(
+      root,
+      "specs/plan/out-of-scope.json",
+      """[{ "category": "entity-fields", "reason": "case class" }]""",
+    )
+    val clean = run(root, rest.map(tag))
+    assert(clean.isClean, clean.summary)
+    assert(clean.reports.head.outOfScope > 0, clean.summary)
+
+    write(
+      root,
+      "specs/plan/pending.json",
+      """[{ "spec": "001-orders", "obligation": "rule-success.PlaceOrder", "reason": "later" }]""",
+    )
+    val pending = run(root, rest.filterNot(_ == "rule-success.PlaceOrder").map(tag), List("features/x.feature: bad"))
+    assertEquals(pending.problems, List("features/x.feature: bad"))
+    assertEquals(pending.reports.head.pending, 1)
+    assert(pending.summary.startsWith("features/x.feature: bad\n001-orders: "), pending.summary)
+  }
+
+  repo.test("the specs directory comes from the layout") { root =>
+    Files.move(root.resolve("specs"), root.resolve("allium"))
+    assert(gate(root).run(Nil).left.exists(_.getMessage.startsWith("specs: no .allium spec in ")))
+    val layout = Layout.default.copy(specFile = s => s"allium/$s.allium", specsDir = "allium")
+    val result =
+      gate(root).withSettings(Settings(layout = layout)).run(Nil).fold(e => fail(e.getMessage, e), identity)
+    assert(result.problems.nonEmpty && result.problems.forall(_.startsWith("allium/001-orders.allium: ")), result)
+  }
+
+  repo.test("an invalid data file is an error that names it") { root =>
+    write(root, "specs/plan/superseded.json", """[{ "spec": "001-orders" }]""")
+    val error = gate(root).run(Nil).swap.getOrElse(fail("expected an error"))
+    assert(error.getMessage.startsWith("specs/plan/superseded.json: "), error.getMessage)
+    assert(error.getCause.isInstanceOf[AlliumJsonError], error.getCause)
+  }
+
+  repo.test("an error diagnostic of a spec is a problem; a directory named like a spec is not a spec") { root =>
+    write(root, "specs/002-broken.allium", "-- allium: 3\n\ngarbage {{{\n")
+    Files.createDirectory(root.resolve("specs/003-dir.allium"))
+    val result = run(root)
+    assertEquals(result.reports.map(_.spec.value), List("001-orders", "002-broken"))
+    assert(result.problems.exists(_.startsWith("specs/002-broken.allium: allium plan: ")), result.summary)
+  }
+
+  repo.test("a CLI that prints nothing is an error that names the spec") { root =>
+    assume(!sys.props("os.name").toLowerCase.contains("windows"), "the fake CLI is a shell script")
+    val script = root.resolve("fake-allium")
+    Files.writeString(script, "#!/bin/sh\nexit 3\n")
+    assert(script.toFile.setExecutable(true))
+    val cli = AlliumCli.at(script).fold(e => fail(e.getMessage, e), identity)
+    val error = ObligationGate(cli, root).run(Nil).swap.getOrElse(fail("expected an error"))
+    assert(error.getMessage.startsWith("specs/001-orders.allium: allium plan: "), error.getMessage)
+    assert(error.getCause.isInstanceOf[AlliumCliError.CommandFailed], error.getCause)
+  }
+
+}

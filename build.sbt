@@ -57,6 +57,14 @@ lazy val coverage = (project in file("modules/coverage"))
   .settings(commonSettings)
   .settings(name := "allium-coverage")
 
+/** The coverage gate in one call: runs `allium plan` and `allium parse` on every spec, reads the data files,
+  * reconciles.
+  */
+lazy val gate = (project in file("modules/gate"))
+  .dependsOn(cli % "compile->compile;test->test", circe, coverage)
+  .settings(commonSettings)
+  .settings(name := "allium-gate")
+
 /** Reads `@obligation:<id>` tags from Gherkin feature files. */
 lazy val gherkin = (project in file("modules/gherkin"))
   .dependsOn(coverage)
@@ -103,7 +111,7 @@ lazy val lint = (project in file("modules/lint"))
 
 /** The README example, end to end on a fixture repository with the real CLI. Not published. */
 lazy val examples = (project in file("modules/examples"))
-  .dependsOn(circe, cli, gherkin, munitModule, lint)
+  .dependsOn(circe, cli, gate, gherkin, munitModule, lint)
   .settings(commonSettings)
   .settings(
     name := "allium-examples",
@@ -111,7 +119,7 @@ lazy val examples = (project in file("modules/examples"))
   )
 
 lazy val root = (project in file("."))
-  .aggregate(model, circe, cli, coverage, gherkin, scalatestModule, munitModule, scalacheckModule, lint, examples)
+  .aggregate(model, circe, cli, coverage, gate, gherkin, scalatestModule, munitModule, scalacheckModule, lint, examples)
   .settings(
     name := "scala-allium",
     publish / skip := true,

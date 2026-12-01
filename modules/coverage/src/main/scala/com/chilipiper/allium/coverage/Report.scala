@@ -51,6 +51,11 @@ object SpecReport {
 /** The result of `Coverage.reconcile`. The gate passes when `problems` is empty. */
 final case class Reconciliation(reports: List[SpecReport], problems: List[String]) {
 
+  def isClean: Boolean = problems.isEmpty
+
+  /** The problems, then a line per spec and the total line: the message of a failing gate. */
+  def summary: String = (problems ++ reports.map(_.line) :+ totalLine).mkString("\n")
+
   def totalLine: String =
     SpecReport.line(
       "total",

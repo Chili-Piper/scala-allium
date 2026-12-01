@@ -89,6 +89,15 @@ class CoverageSuite extends munit.FunSuite {
     )
   }
 
+  test("the summary lists the problems, then a line per spec and the total line") {
+    val clean = run(tags = allTagged)
+    assert(clean.isClean)
+    val r = run(tags = allTagged.filterNot(_.id.value == "rule-failure.R.1"))
+    assert(!r.isClean)
+    assertEquals(r.summary, (r.problems ++ r.reports.map(_.line) :+ r.totalLine).mkString("\n"))
+    assertEquals(r.summary.linesIterator.size, 1 + 2 + 1)
+  }
+
   test("a long expression is shortened in the message") {
     val shown = SpecPlan(A, Plan(Nil, Nil)).show(ob("rule-failure.R.1", "R").copy(expression = Some("x" * 200)))
     assertEquals(shown, "rule-failure.R.1 — verify rule-failure.R.1 [" + "x" * 159 + "…]")

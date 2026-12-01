@@ -1,8 +1,9 @@
 package com.chilipiper.allium.examples
 
-import com.chilipiper.allium.circe.{AlliumJson, AlliumJsonError}
+import com.chilipiper.allium.circe.AlliumJson
 import com.chilipiper.allium.cli.{AlliumCli, Release}
-import com.chilipiper.allium.coverage._
+import com.chilipiper.allium.coverage.{Reconciliation, Tag}
+import com.chilipiper.allium.gate.ObligationGate
 import com.chilipiper.allium.gherkin.{Feature, GherkinCoverage}
 import com.chilipiper.allium.lint.AlliumLint
 import com.chilipiper.allium.model.SpecName
@@ -22,36 +23,27 @@ class ObligationCoverageSuite extends munit.FunSuite {
   private lazy val specs: List[Path] =
     Files.list(root.resolve("specs")).iterator.asScala.filter(_.toString.endsWith(".allium")).toList.sorted
 
-  /** A data file that does not exist has no entries. */
-  private def data[A](file: String)(decode: String => Either[AlliumJsonError, List[A]]): List[A] = {
-    val p = root.resolve(file)
-    if (Files.exists(p)) decode(Files.readString(p)).fold(e => fail(s"$file: ${e.getMessage}", e), identity) else Nil
-  }
-
-  private def gate(tagFilter: Tag => Boolean): (Reconciliation, List[String]) = {
-    val plans = specs.map { p =>
-      val name = SpecName(p.getFileName.toString.stripSuffix(".allium"))
-      val file = root.relativize(p).toString
-      val plan = cli.plan(root, file).flatMap(AlliumJson.plan).fold(e => fail(e.getMessage, e), identity)
-      val outline = cli.parse(root, file).flatMap(AlliumJson.outline).fold(e => fail(e.getMessage, e), identity)
-      SpecPlan(name, AnnotationObligations.add(plan, outline))
-    }
+  private def gate(tagFilter: Tag => Boolean): Reconciliation = {
     val features = Feature.readAll(root.resolve("features"), root)
-    val outOfScope = data(Layout.default.outOfScopeFile)(AlliumJson.outOfScope)
-    val superseded = data(Layout.default.supersededFile)(AlliumJson.superseded)
-    val result = Coverage.reconcile(
-      plans,
-      GherkinCoverage.tags(features).filter(tagFilter),
-      outOfScope,
-      superseded,
-    )
-    val problems = features.flatMap(_.problems) ++ GherkinCoverage.skippedScenarios(features) ++ result.problems
-    (result, problems)
+    val problems = features.flatMap(_.problems) ++ GherkinCoverage.skippedScenarios(features)
+    ObligationGate(cli, root)
+      .run(GherkinCoverage.tags(features).filter(tagFilter), problems)
+      .fold(e => fail(e.getMessage, e), identity)
   }
 
   test("every obligation of the fixture is covered, superseded or out of scope") {
-    val (result, problems) = gate(_ => true)
-    assertEquals(problems, Nil, (result.reports.map(_.line) :+ result.totalLine).mkString("\n"))
+    // As in the README.
+    val features = Feature.readAll(root.resolve("features"), root)
+    val result = AlliumCli
+      .download(Release.latest, build.resolve("target/allium-cli"))
+      .flatMap(
+        ObligationGate(_, root).run(
+          GherkinCoverage.tags(features),
+          features.flatMap(_.problems) ++ GherkinCoverage.skippedScenarios(features),
+        ),
+      )
+      .fold(e => fail(e.getMessage, e), identity)
+    assert(result.isClean, result.summary)
     assertEquals(
       result.reports.map(_.line),
       List(
@@ -62,7 +54,7 @@ class ObligationCoverageSuite extends munit.FunSuite {
   }
 
   test("a removed tag makes its obligation missing") {
-    val (_, problems) = gate(_.id.value != "rule-failure.PlaceOrderChecked.2")
+    val problems = gate(_.id.value != "rule-failure.PlaceOrderChecked.2").problems
     assertEquals(problems.size, 1, problems)
     assert(problems.head.startsWith("specs/002-orders-v2.allium: rule-failure.PlaceOrderChecked.2 — "), problems)
     assert(
@@ -71,7 +63,7 @@ class ObligationCoverageSuite extends munit.FunSuite {
   }
 
   test("a surface guarantee without a tag is missing") {
-    val (_, problems) = gate(_.id.value != "surface-guarantee.Checkout.OneOrderPerPlacement")
+    val problems = gate(_.id.value != "surface-guarantee.Checkout.OneOrderPerPlacement").problems
     assertEquals(problems.size, 1, problems)
     assert(
       problems.head.startsWith("specs/002-orders-v2.allium: surface-guarantee.Checkout.OneOrderPerPlacement — "),

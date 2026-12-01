@@ -13,6 +13,7 @@ Cross-built for Scala 2.13 and 3.
 | `allium-circe`    | model, circe        | Decodes the JSON of `allium plan/parse/check` and the data files                      |
 | `allium-cli`      | –                   | Downloads a pinned CLI release (SHA-256 verified) and runs it                         |
 | `allium-coverage` | model               | Reconciles obligations with test tags. Pure, no I/O                                   |
+| `allium-gate`     | cli, circe, coverage | The coverage gate in one call: plans every spec, reads the data files, reconciles     |
 | `allium-gherkin`  | coverage, gherkin   | Reads `@obligation:<id>` tags from `.feature` files; bans skip tags                   |
 | `allium-scalatest` | coverage, scalatest | Reads `obligation:<id>` tags from ScalaTest suites (`Suite.tags`)                     |
 | `allium-munit`    | coverage, munit     | Reads `obligation:<id>` tags from munit suites (`munitTests()`)                       |
@@ -21,9 +22,8 @@ Cross-built for Scala 2.13 and 3.
 
 ```scala
 libraryDependencies ++= List(
-  "com.chilipiper" %% "allium-cli" % version,
-  "com.chilipiper" %% "allium-circe" % version,
-  "com.chilipiper" %% "allium-gherkin" % version, // brings allium-coverage and allium-model
+  "com.chilipiper" %% "allium-gate" % version, // brings allium-cli, allium-circe, allium-coverage and allium-model
+  "com.chilipiper" %% "allium-gherkin" % version,
   "com.chilipiper" %% "allium-lint" % version,
 ).map(_ % Test)
 ```
@@ -42,7 +42,7 @@ Each obligation ends in exactly one status:
 A tag that names no obligation, and a stale entry in a data file, are problems too.
 
 `allium plan` has no obligation for a surface `@guarantee` or a contract `@invariant`. `AnnotationObligations.add`
-derives them from `allium parse`: `surface-guarantee.<Surface>.<Name>` and `contract-invariant.<Contract>.<Name>`
+(called by the gate) derives them from `allium parse`: `surface-guarantee.<Surface>.<Name>` and `contract-invariant.<Contract>.<Name>`
 (categories `surface_guarantee`, `contract_invariant`), the ids proposed upstream for `allium plan`. When the CLI emits
 them, `add` keeps the CLI's and the tags stay the same. Which kind of test fits them:
 [docs/testing-strategy.md](docs/testing-strategy.md).
@@ -53,47 +53,35 @@ A tested version of this example, with a fixture repository, is
 [`ObligationCoverageSuite`](modules/examples/src/test/scala/com/chilipiper/allium/examples/ObligationCoverageSuite.scala).
 
 ```scala
-import java.nio.file.{Files, Path, Paths}
-import scala.jdk.CollectionConverters.*
+import java.nio.file.Paths
 
-import com.chilipiper.allium.circe.{AlliumJson, AlliumJsonError}
 import com.chilipiper.allium.cli.{AlliumCli, Release}
-import com.chilipiper.allium.coverage.*
+import com.chilipiper.allium.gate.ObligationGate
 import com.chilipiper.allium.gherkin.{Feature, GherkinCoverage}
-import com.chilipiper.allium.model.SpecName
 
 class ObligationCoverageSuite extends munit.FunSuite {
   test("every obligation is covered") {
     val root = Paths.get(".").toAbsolutePath.normalize
-    val cli = AlliumCli.download(Release.latest, root.resolve("target/allium-cli")).fold(e => fail(e.getMessage, e), identity)
-    val specs = Files.list(root.resolve("specs")).iterator.asScala.filter(_.toString.endsWith(".allium")).toList.sorted
-
-    val plans = specs.map { p =>
-      val name = SpecName(p.getFileName.toString.stripSuffix(".allium"))
-      val file = root.relativize(p).toString
-      val plan = cli.plan(root, file).flatMap(AlliumJson.plan).fold(e => fail(e.getMessage, e), identity)
-      val outline = cli.parse(root, file).flatMap(AlliumJson.outline).fold(e => fail(e.getMessage, e), identity)
-      // Surface @guarantee and contract @invariant: `allium plan` has no obligation for them.
-      SpecPlan(name, AnnotationObligations.add(plan, outline))
-    }
-
     val features = Feature.readAll(root.resolve("features"), root)
-    def data[A](f: String)(decode: String => Either[AlliumJsonError, List[A]]): List[A] =
-      Option(root.resolve(f)).filter(Files.exists(_)).toList.flatMap(p => decode(Files.readString(p)).fold(e => fail(e.getMessage, e), identity))
-    val outOfScope = data(Layout.default.outOfScopeFile)(AlliumJson.outOfScope)
-    val superseded = data(Layout.default.supersededFile)(AlliumJson.superseded)
-
-    val result = Coverage.reconcile(
-      plans,
-      GherkinCoverage.tags(features),
-      outOfScope,
-      superseded,
-    )
-    val problems = features.flatMap(_.problems) ++ GherkinCoverage.skippedScenarios(features) ++ result.problems
-    assert(problems.isEmpty, (problems ++ result.reports.map(_.line) :+ result.totalLine).mkString("\n"))
+    val result = AlliumCli
+      .download(Release.latest, root.resolve("target/allium-cli"))
+      .flatMap(
+        ObligationGate(_, root).run(
+          GherkinCoverage.tags(features),
+          features.flatMap(_.problems) ++ GherkinCoverage.skippedScenarios(features),
+        ),
+      )
+      .fold(e => fail(e.getMessage, e), identity)
+    assert(result.isClean, result.summary)
   }
 }
 ```
+
+`ObligationGate(cli, root).run(tags, problems)` runs `allium plan` and `allium parse` on every `*.allium` file in
+`specs/`, adds the obligations of `AnnotationObligations`, reads the data files (a missing file has no entries) and calls
+`Coverage.reconcile`. `problems` are the caller's own (here: unreadable feature files, skipped scenarios); they come
+first. The result is a `Reconciliation`: `isClean` when there is no problem, `summary` for the message (the problems,
+a line per spec, the total line). A spec or data file that cannot be read is an `ObligationGateError`.
 
 ### Tests other than Gherkin scenarios
 
@@ -161,8 +149,8 @@ spec are not read: this file is the only record of what is superseded.
 
 `specs/plan/pending.json` (optional): known gaps. A pending obligation is reported (`pending: N` in the report line)
 but does not fail the gate, so a stricter gate can be adopted before every gap is closed. An entry that is covered,
-out of scope, superseded or not in the plan is a problem, so the list only shrinks. Pass it as the last argument of
-`Coverage.reconcile` (decoded by `AlliumJson.pending`).
+out of scope, superseded or not in the plan is a problem, so the list only shrinks. The gate reads it; with
+`Coverage.reconcile`, pass it as the last argument (decoded by `AlliumJson.pending`).
 
 ```json
 [
@@ -172,9 +160,10 @@ out of scope, superseded or not in the plan is a problem, so the list only shrin
 
 ### Settings
 
-`Coverage.reconcile` takes `Settings`:
+`Coverage.reconcile` takes `Settings`, and so does the gate (`ObligationGate(cli, root).withSettings(settings)`):
 
-- `layout`: the paths in messages (spec files, test directories, data files);
+- `layout`: the paths in messages (spec files, test directories, data files); the gate also reads the data files and
+  the specs directory (`specsDir`, default `specs`) of the layout;
 - `specOrder`: which specs are "later" (default: by the number the spec name starts with, `002-x` after `001-y`);
 - `tagPrefix`: default `@obligation:`.
 
@@ -195,6 +184,8 @@ Every operation that can fail returns `Either[E, A]`, where `E` is the module's 
 - `allium-cli`: `AlliumCliError` — `UnsupportedPlatform`, `NoChecksum`, `ChecksumMismatch`, `DownloadFailed`,
   `IoFailed`, `CommandFailed` (with the CLI's `Result`);
 - `allium-circe`: `AlliumJsonError`, with the jawn parsing or circe decoding failure as its cause;
+- `allium-gate`: `ObligationGateError`, with the file in its message and the `AlliumCliError`, `AlliumJsonError` or
+  I/O failure as its cause;
 - `allium-scalacheck`: `PropertyFailed`, with the ScalaCheck `Test.Result`.
 
 `cli.plan(root, file).flatMap(AlliumJson.plan)` is an `Either[Exception, Plan]`. In a test, fail with the message and
@@ -206,7 +197,7 @@ keep the cause: `.fold(e => fail(e.getMessage, e), identity)`.
 ./sbt ci
 ```
 
-The tests of `allium-cli`, `allium-circe` and `allium-lint` download the pinned CLI into `target/allium-cli`.
+The tests of `allium-cli`, `allium-circe`, `allium-gate` and `allium-lint` download the pinned CLI into `target/allium-cli`.
 
 ## Publishing
 

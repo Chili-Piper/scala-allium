@@ -17,6 +17,7 @@ Origin: the Allium ↔ Gherkin traceability gate of `Chili-Piper/edge-fire-servi
 | `allium-circe`    | model, circe-core/jawn     | Decoders for `allium plan/parse/check` JSON and the data files      |
 | `allium-cli`      | – (JDK only)               | Download + SHA-256 check + run the CLI                              |
 | `allium-coverage` | model                      | Pure reconciliation engine                                          |
+| `allium-gate`     | cli, circe, coverage       | The gate in one call (`ObligationGate`): the I/O around `allium-coverage` |
 | `allium-gherkin`  | coverage, io.cucumber:gherkin | Feature parsing, `@obligation:` tags, skip-tag policy           |
 | `allium-scalatest` | coverage, scalatest       | `obligation:<id>` tags of ScalaTest suites                          |
 | `allium-munit`    | coverage, munit            | `obligation:<id>` tags of munit suites                              |
@@ -41,9 +42,11 @@ calling `allium-cli` from the test itself.
 | "Later spec" = higher `NNN-` prefix                    | Library, configurable (`SpecOrder`)                                  |
 | Paths in messages (`specs/…`, `features/…`)            | Library, configurable (`Layout`)                                     |
 | `BddSuites` check (every feature dir has a runner)     | Stays in edge-fire (edge's own runner)                               |
+| README glue (list specs, plan + parse, data files, reconcile) | Library (`allium-gate`); test tags and extra problems are inputs, so no Gherkin or test-framework dependency |
 | Errors as `Either[String, _]`                          | One error type per module, an `Exception` (`AlliumCliError`, `AlliumJsonError`, `PropertyFailed`); no shared base type, so no new module dependency |
 
 ## Not done yet
 
 - Migrate edge-fire to the library (separate PR, on the first release).
-- A one-call wrapper of the README example per test framework. See [testing-strategy.md](testing-strategy.md).
+- A one-call wrapper per test framework (reading the tags too). Today the caller reads the tags (Gherkin, ScalaTest,
+  munit) and passes them to `ObligationGate`. See [testing-strategy.md](testing-strategy.md).

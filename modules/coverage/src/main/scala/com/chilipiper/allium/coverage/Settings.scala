@@ -2,19 +2,22 @@ package com.chilipiper.allium.coverage
 
 import com.chilipiper.allium.model.SpecName
 
-/** Where things are, for messages. */
+/** Where things are, relative to the repository root. `Coverage.reconcile` uses the paths in messages only;
+  * `ObligationGate` (allium-gate) also reads the spec files in `specsDir` and the data files.
+  */
 final case class Layout(
     specFile: SpecName => String,
     testsOf: SpecName => String,
     outOfScopeFile: String,
     supersededFile: String,
     pendingFile: String = "specs/plan/pending.json",
+    specsDir: String = "specs",
 )
 
 object Layout {
 
   /** `specs/<spec>.allium`, `features/<spec>/`, `specs/plan/out-of-scope.json`, `specs/plan/superseded.json`,
-    * `specs/plan/pending.json`.
+    * `specs/plan/pending.json`, specs in `specs`.
     */
   val default: Layout = Layout(
     specFile = s => s"specs/$s.allium",
