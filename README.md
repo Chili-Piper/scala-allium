@@ -180,9 +180,10 @@ out of scope, superseded or not in the plan is a problem, so the list only shrin
 
 ## Allium CLI
 
-`AlliumCli.download(Release.latest, cacheDir)` downloads the release for this machine (Linux and macOS, x86_64 and
-arm64) and checks its SHA-256. `juxt/allium-tools` publishes no checksums, so `Release` pins them. For another version,
-pass your own `Release(version, checksums)`. `AlliumCli.at(path)` uses a binary you already have.
+`AlliumCli.download(Release.latest, cacheDir)` downloads the release for this machine (Linux and macOS on x86_64 and
+arm64, Windows on x86_64) and checks its SHA-256. The `SHA256SUMS.txt` of a `juxt/allium-tools` release does not cover
+the CLI archives, so `Release` pins their checksums. For another version, pass your own `Release(version, checksums)`.
+`AlliumCli.at(path)` uses a binary you already have.
 
 The CLI exits non-zero on warnings and on error diagnostics, and still prints its JSON report. So only an empty stdout
 is an error.
