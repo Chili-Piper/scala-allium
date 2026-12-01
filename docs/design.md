@@ -41,6 +41,7 @@ calling `allium-cli` from the test itself.
 | "Later spec" = higher `NNN-` prefix                    | Library, configurable (`SpecOrder`)                                  |
 | Paths in messages (`specs/…`, `features/…`)            | Library, configurable (`Layout`)                                     |
 | `BddSuites` check (every feature dir has a runner)     | Stays in edge-fire (edge's own runner)                               |
+| Errors as `Either[String, _]`                          | One error type per module, an `Exception` (`AlliumCliError`, `AlliumJsonError`, `PropertyFailed`); no shared base type, so no new module dependency |
 
 ## Not done yet
 

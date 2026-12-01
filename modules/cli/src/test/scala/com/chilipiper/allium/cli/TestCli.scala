@@ -7,5 +7,5 @@ object TestCli {
   lazy val cli: AlliumCli =
     AlliumCli
       .download(Release.latest, Paths.get(sys.props("user.dir"), "target", "allium-cli").toAbsolutePath)
-      .fold(e => throw new IllegalStateException(e), identity)
+      .fold(e => throw e, identity)
 }

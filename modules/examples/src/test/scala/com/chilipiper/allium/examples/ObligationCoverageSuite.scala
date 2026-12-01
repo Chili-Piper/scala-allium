@@ -1,6 +1,6 @@
 package com.chilipiper.allium.examples
 
-import com.chilipiper.allium.circe.AlliumJson
+import com.chilipiper.allium.circe.{AlliumJson, AlliumJsonError}
 import com.chilipiper.allium.cli.{AlliumCli, Release}
 import com.chilipiper.allium.coverage._
 import com.chilipiper.allium.gherkin.{Feature, GherkinCoverage}
@@ -17,23 +17,23 @@ class ObligationCoverageSuite extends munit.FunSuite {
   private val root: Path = build.resolve("modules/examples/fixture")
 
   private lazy val cli: AlliumCli =
-    AlliumCli.download(Release.latest, build.resolve("target/allium-cli")).fold(e => fail(e), identity)
+    AlliumCli.download(Release.latest, build.resolve("target/allium-cli")).fold(e => fail(e.getMessage, e), identity)
 
   private lazy val specs: List[Path] =
     Files.list(root.resolve("specs")).iterator.asScala.filter(_.toString.endsWith(".allium")).toList.sorted
 
   /** A data file that does not exist has no entries. */
-  private def data[A](file: String)(decode: String => Either[String, List[A]]): List[A] = {
+  private def data[A](file: String)(decode: String => Either[AlliumJsonError, List[A]]): List[A] = {
     val p = root.resolve(file)
-    if (Files.exists(p)) decode(Files.readString(p)).fold(e => fail(s"$file: $e"), identity) else Nil
+    if (Files.exists(p)) decode(Files.readString(p)).fold(e => fail(s"$file: ${e.getMessage}", e), identity) else Nil
   }
 
   private def gate(tagFilter: Tag => Boolean): (Reconciliation, List[String]) = {
     val plans = specs.map { p =>
       val name = SpecName(p.getFileName.toString.stripSuffix(".allium"))
       val file = root.relativize(p).toString
-      val plan = cli.plan(root, file).flatMap(AlliumJson.plan).fold(e => fail(e), identity)
-      val outline = cli.parse(root, file).flatMap(AlliumJson.outline).fold(e => fail(e), identity)
+      val plan = cli.plan(root, file).flatMap(AlliumJson.plan).fold(e => fail(e.getMessage, e), identity)
+      val outline = cli.parse(root, file).flatMap(AlliumJson.outline).fold(e => fail(e.getMessage, e), identity)
       SpecPlan(name, AnnotationObligations.add(plan, outline))
     }
     val features = Feature.readAll(root.resolve("features"), root)
@@ -82,9 +82,9 @@ class ObligationCoverageSuite extends munit.FunSuite {
   test("the fixture passes the lint checks") {
     val rels = specs.map(p => SpecName(p.getFileName.toString.stripSuffix(".allium")) -> root.relativize(p).toString)
     val asts = rels.map { case (n, rel) =>
-      n -> cli.parse(root, rel).flatMap(AlliumJson.single).fold(e => fail(e), identity)
+      n -> cli.parse(root, rel).flatMap(AlliumJson.single).fold(e => fail(e.getMessage, e), identity)
     }.toMap
-    val reports = cli.check(root, "specs/").flatMap(AlliumJson.check).fold(e => fail(e), identity)
+    val reports = cli.check(root, "specs/").flatMap(AlliumJson.check).fold(e => fail(e.getMessage, e), identity)
     assertEquals(AlliumLint.failing(reports), Nil)
     assertEquals(asts.toList.flatMap { case (n, ast) => AlliumLint.undeclaredConfigReferences(n, ast, asts.get) }, Nil)
   }

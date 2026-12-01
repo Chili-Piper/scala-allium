@@ -9,8 +9,8 @@ class AlliumCliSuite extends munit.FunSuite {
   test("the target follows the OS and architecture") {
     assertEquals(Target.of("Linux", "amd64"), Right(Target.LinuxX64))
     assertEquals(Target.of("Mac OS X", "aarch64"), Right(Target.MacArm64))
-    assert(Target.of("Windows 11", "amd64").isLeft)
-    assert(Target.of("Linux", "riscv64").isLeft)
+    assertEquals(Target.of("Windows 11", "amd64"), Left(AlliumCliError.UnsupportedPlatform("Windows 11", "amd64")))
+    assertEquals(Target.of("Linux", "riscv64"), Left(AlliumCliError.UnsupportedPlatform("Linux", "riscv64")))
   }
 
   test("every known release pins a checksum for every target") {
@@ -53,7 +53,12 @@ class AlliumCliSuite extends munit.FunSuite {
     val dir = Files.createTempDirectory("allium-cli")
     val wrong = Release.latest.copy(checksums = Release.latest.checksums.map { case (t, _) => t -> ("0" * 64) })
     val result = AlliumCli.download(wrong, dir)
-    assert(result.left.exists(_.contains("expected 0000")), result)
+    result match {
+      case Left(e: AlliumCliError.ChecksumMismatch) =>
+        assertEquals(e.expected, "0" * 64)
+        assert(e.getMessage.contains("expected 0000"), e.getMessage)
+      case other => fail(s"expected a checksum mismatch, got $other")
+    }
     assert(!Files.exists(dir.resolve(wrong.version).resolve("allium")))
   }
 
@@ -64,6 +69,16 @@ class AlliumCliSuite extends munit.FunSuite {
     val broken = cli.parseText("rule A {\n")
     assert(broken.exists(_.contains("expected '}'")), broken)
     assert(AlliumCli.at(cli.binary).isRight)
+    assert(AlliumCli.at(cli.binary.resolveSibling("missing")).left.exists(_.isInstanceOf[AlliumCliError.IoFailed]))
+  }
+
+  test("a run that prints nothing fails with its result") {
+    val result = AlliumCli.Result(List("plan", "x.allium"), 2, " \n", "boom")
+    assertEquals(result.json, Left(AlliumCliError.CommandFailed(result)))
+    assertEquals(
+      result.json.left.map(_.getMessage),
+      Left("allium plan x.allium exited with 2 and printed nothing:\nboom"),
+    )
   }
 
 }
