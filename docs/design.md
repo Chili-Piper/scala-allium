@@ -18,9 +18,9 @@ Origin: the Allium ↔ Gherkin traceability gate of `Chili-Piper/edge-fire-servi
 | `allium-cli`      | model (JDK only otherwise) | Download + SHA-256 check + run the CLI                              |
 | `allium-coverage` | model                      | Pure reconciliation engine                                          |
 | `allium-gate`     | cli, circe, coverage, lint | The gate in one call (`ObligationGate`): the I/O around `allium-coverage`; `allium check` + lint |
-| `allium-gherkin`  | coverage, io.cucumber:gherkin | Feature parsing, `@obligation:` tags, skip-tag policy           |
-| `allium-scalatest` | coverage, scalatest       | `obligation:<id>` tags of ScalaTest suites                          |
-| `allium-munit`    | coverage, munit            | `obligation:<id>` tags of munit suites                              |
+| `allium-gherkin`  | model, io.cucumber:gherkin | Feature parsing, `@obligation:` tags, skip-tag policy           |
+| `allium-scalatest` | model, scalatest          | `obligation:<id>` tags of ScalaTest suites                          |
+| `allium-munit`    | model, munit               | `obligation:<id>` tags of munit suites                              |
 | `allium-scalacheck` | model, scalacheck        | `InvariantProperty`: an invariant checked after every step          |
 | `allium-lint`     | model, circe               | Undeclared `alias/config.param`; fatal warning codes                |
 | `examples`        | all (not published)        | The README example, end to end, on a fixture repository             |

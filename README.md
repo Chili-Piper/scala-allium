@@ -14,11 +14,41 @@ Cross-built for Scala 2.13 and 3.
 | `allium-cli`      | model               | Downloads a pinned CLI release (SHA-256 verified) and runs it                         |
 | `allium-coverage` | model               | Reconciles obligations with test tags. Pure, no I/O                                   |
 | `allium-gate`     | cli, circe, coverage, lint | The gate in one call: plans every spec, reads the data files, reconciles; `allium check` and lint |
-| `allium-gherkin`  | coverage, gherkin   | Reads `@obligation:<id>` tags from `.feature` files; bans skip tags                   |
-| `allium-scalatest` | coverage, scalatest | Reads `obligation:<id>` tags from ScalaTest suites (`Suite.tags`)                     |
-| `allium-munit`    | coverage, munit     | Reads `obligation:<id>` tags from munit suites (`munitTests()`)                       |
+| `allium-gherkin`  | model, gherkin      | Reads `@obligation:<id>` tags from `.feature` files; bans skip tags                   |
+| `allium-scalatest` | model, scalatest   | Reads `obligation:<id>` tags from ScalaTest suites (`Suite.tags`)                     |
+| `allium-munit`    | model, munit        | Reads `obligation:<id>` tags from munit suites (`munitTests()`)                       |
 | `allium-scalacheck` | model, scalacheck | `InvariantProperty`: checks an Allium `invariant` after every step of random operation sequences; `PropertyCheck`: runs a property anywhere (a Cucumber step, a test) and returns the verdict |
 | `allium-lint`     | model, circe        | Checks the CLI does not make yet: undeclared `alias/config.param`, fatal warning codes |
+
+The published modules: a solid arrow is a module dependency (`dependsOn`), a dotted one a third-party library. The
+unpublished `examples` module is left out.
+
+```mermaid
+flowchart TD
+  gate["allium-gate"] --> cli["allium-cli"]
+  gate --> circe["allium-circe"]
+  gate --> coverage["allium-coverage"]
+  gate --> lint["allium-lint"]
+  lint --> circe
+  lint --> model["allium-model"]
+  circe --> model
+  cli --> model
+  coverage --> model
+  gherkin["allium-gherkin"] --> model
+  scalatest["allium-scalatest"] --> model
+  munit["allium-munit"] --> model
+  scalacheck["allium-scalacheck"] --> model
+
+  circe -.-> circeLib[("circe-core, circe-jawn")]
+  lint -.-> circeCore[("circe-core")]
+  gherkin -.-> cucumber[("io.cucumber:gherkin")]
+  scalatest -.-> scalatestLib[("scalatest")]
+  munit -.-> munitLib[("munit")]
+  scalacheck -.-> scalacheckLib[("scalacheck")]
+
+  classDef thirdParty fill:#f5f5f5,stroke:#999,stroke-dasharray:4 3,color:#555
+  class circeLib,circeCore,cucumber,scalatestLib,munitLib,scalacheckLib thirdParty
+```
 
 ```scala
 libraryDependencies ++= List(
@@ -30,6 +60,51 @@ libraryDependencies ++= List(
 ## The coverage gate
 
 Which kind of test fits which Allium construct (BDD, property, unit, boundary, structural): [docs/testing-strategy.md](docs/testing-strategy.md).
+
+How the gate checks a repository: the `allium` CLI reads the specs, `ObligationGate.run` reconciles the obligations with
+the tags of the tests and the data files, and `ObligationGate.lint` checks the specs themselves.
+
+```mermaid
+flowchart LR
+  subgraph repo["Repository"]
+    specs["Spec files: specs/NNN-name.allium<br/>entity · rule · config · surface · contract · invariant"]
+    data["Data files: specs/plan/<br/>out-of-scope.json · superseded.json · pending.json"]
+    tests["Tests<br/>Gherkin scenario: @obligation:id<br/>munit / ScalaTest test: obligation:id"]
+  end
+
+  subgraph cli["allium CLI (juxt/allium-tools)"]
+    check["allium check"]
+    plan["allium plan"]
+    parse["allium parse"]
+  end
+
+  specs --> check
+  specs --> plan
+  specs --> parse
+
+  plan --> obligations["Obligations by kind<br/>rule-success · rule-failure · entity-fields<br/>config-default · surface-actor · invariant · …"]
+  parse --> annotations["AnnotationObligations<br/>surface @guarantee → surface-guarantee.S.G<br/>contract @invariant → contract-invariant.C.I"]
+  tests --> tags["Tag<br/>GherkinCoverage.tags · MunitCoverage.tags<br/>ScalaTestCoverage.tags"]
+  data --> exclusions["Exclusions<br/>ObligationGate.exclusions"]
+  property["InvariantProperty · PropertyCheck.run<br/>an invariant after every step"] -. "runs inside a tagged test" .-> tests
+
+  subgraph gate["ObligationGate"]
+    run["run → Coverage.reconcile"]
+    lint["lint → AlliumLint"]
+  end
+
+  obligations --> run
+  annotations --> run
+  tags --> run
+  exclusions --> run
+  check --> lint
+  parse --> lint
+
+  run --> statuses["Status of each obligation<br/>Covered · OutOfScope · Superseded · Pending · Missing"]
+  run --> problems["Problem<br/>MissingObligation · UnknownObligation · InvalidEntry · …"]
+  lint --> problems
+  statuses -. "Missing" .-> problems
+```
 
 Each obligation ends in exactly one status:
 

@@ -39,7 +39,7 @@ lazy val model = (project in file("modules/model"))
 
 /** Circe decoders for the JSON that the `allium` CLI prints (`check`, `plan`, `parse`) and for the data files. */
 lazy val circe = (project in file("modules/circe"))
-  .dependsOn(model, cli % "test->test", coverage % Test)
+  .dependsOn(model, cli % "test->test")
   .settings(commonSettings)
   .settings(
     name := "allium-circe",
@@ -66,7 +66,7 @@ lazy val gate = (project in file("modules/gate"))
 
 /** Reads `@obligation:<id>` tags from Gherkin feature files. */
 lazy val gherkin = (project in file("modules/gherkin"))
-  .dependsOn(coverage)
+  .dependsOn(model)
   .settings(commonSettings)
   .settings(
     name := "allium-gherkin",
@@ -75,7 +75,7 @@ lazy val gherkin = (project in file("modules/gherkin"))
 
 /** Reads `obligation:<id>` tags from ScalaTest suites. */
 lazy val scalatestModule = (project in file("modules/scalatest"))
-  .dependsOn(coverage)
+  .dependsOn(model)
   .settings(commonSettings)
   .settings(
     name := "allium-scalatest",
@@ -84,7 +84,7 @@ lazy val scalatestModule = (project in file("modules/scalatest"))
 
 /** Reads `obligation:<id>` tags from munit suites. */
 lazy val munitModule = (project in file("modules/munit"))
-  .dependsOn(coverage)
+  .dependsOn(model)
   .settings(commonSettings)
   .settings(
     name := "allium-munit",
