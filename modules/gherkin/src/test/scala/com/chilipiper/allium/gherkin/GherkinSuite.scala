@@ -111,7 +111,7 @@ class GherkinSuite extends munit.FunSuite {
         |Feature: a second feature in the same file
         |""")
     f.problems match {
-      case List(Problem.FeatureParseError(SourceLocation.File(path, Some(6), _), message)) =>
+      case List(Problem.TestParseError(SourceLocation.File(path, Some(6), _), message)) =>
         assertEquals(path, Paths.get("features", "001-x", "y.feature"))
         assert(message.contains("Feature"), message)
       case other => fail(s"expected one parse error on line 6, got $other")
@@ -246,7 +246,7 @@ class GherkinSuite extends munit.FunSuite {
     assertEquals(features.map(_.path), List(Paths.get("app", "features", "001-x", "ok.feature")))
     assertEquals(features.map(_.name), List(Some("F")))
     val missing = Feature.read(root, Paths.get("app", "features", "001-x", "gone.feature"))
-    assertEquals(missing.problems.map(_.productPrefix), List("UnreadableFile"))
+    assertEquals(missing.problems.map(_.productPrefix), List("ReadFailed"))
     assertEquals(missing.name, None)
   }
 

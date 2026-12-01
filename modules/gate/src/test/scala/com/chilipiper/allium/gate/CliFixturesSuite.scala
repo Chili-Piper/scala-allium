@@ -18,9 +18,9 @@ class CliFixturesSuite extends munit.FunSuite {
       }
       val actual = TestCli.cli.run(dir, fixture.args: _*).fold(e => fail(e.getMessage, e), identity)
       assertEquals(actual.exitCode, fixture.exitCode, actual.stderr)
-      val decoded = CliFixtures.decode(actual)
+      val decoded = CliFixtures.decode(fixture.command, actual)
       assert(decoded.isRight, decoded)
-      assertEquals(decoded, CliFixtures.decode(fixture.result))
+      assertEquals(decoded, fixture.decoded)
     }
   }
 }

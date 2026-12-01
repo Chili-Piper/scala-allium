@@ -1,7 +1,7 @@
 package com.chilipiper.allium.gate
 
 import com.chilipiper.allium.circe.{AlliumJson, AlliumJsonError}
-import com.chilipiper.allium.cli.{AlliumCli, AlliumCliError, Command}
+import com.chilipiper.allium.cli.{AlliumCli, AlliumCliError}
 import com.chilipiper.allium.coverage._
 import com.chilipiper.allium.lint.AlliumLint
 import com.chilipiper.allium.model._

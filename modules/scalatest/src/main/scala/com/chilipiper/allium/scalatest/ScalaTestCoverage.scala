@@ -26,7 +26,7 @@ object ScalaTestCoverage {
             ObligationId
               .parse(name.drop(prefix.length))
               .toOption
-              .map(Marker(spec, _, prefix, SourceLocation.Test(s.suiteName, test)))
+              .map(Marker(spec, _, prefix, SourceLocation.Test(s.getClass.getName, test)))
               .toList
         }
       }
@@ -37,7 +37,7 @@ object ScalaTestCoverage {
     all(suite).flatMap { s =>
       s.tags.toList.sortBy(_._1).collect {
         case (test, names) if names.contains(Ignore) && names.exists(_.startsWith(prefix)) =>
-          Problem.SkippedTest(SourceLocation.Test(s.suiteName, test), test, Ignore)
+          Problem.SkippedTest(SourceLocation.Test(s.getClass.getName, test), test, Ignore)
       }
     }
 

@@ -44,7 +44,7 @@ object Feature {
     val relative = if (file.isAbsolute) root.relativize(file) else file
     try parse(relative, Files.readString(root.resolve(relative)))
     catch {
-      case NonFatal(e) => Feature(relative, None, Nil, List(Problem.UnreadableFile(relative, e.toString)))
+      case NonFatal(e) => Feature(relative, None, Nil, List(Problem.ReadFailed(relative, e.toString)))
     }
   }
 
@@ -56,7 +56,7 @@ object Feature {
     val envelopes = parser.parse(uri, text.getBytes(UTF_8)).iterator().asScala.toList
     val errors: List[Problem] = envelopes.flatMap(_.getParseError.toScala).map { e =>
       val line = e.getSource.getLocation.toScala.map(_.getLine.intValue)
-      Problem.FeatureParseError(SourceLocation.File(path, line), e.getMessage)
+      Problem.TestParseError(SourceLocation.File(path, line), e.getMessage)
     }
     val runs: Map[String, Int] =
       envelopes
@@ -86,7 +86,7 @@ object Feature {
           path,
           None,
           Nil,
-          if (errors.isEmpty) List(Problem.FeatureParseError(SourceLocation.File(path), "no Feature")) else errors,
+          if (errors.isEmpty) List(Problem.TestParseError(SourceLocation.File(path), "no Feature")) else errors,
         )
       case Some(f) =>
         val featureTags = tags(f.getTags)
@@ -121,7 +121,7 @@ object Feature {
         finally stream.close()
       } catch {
         case NonFatal(e) =>
-          List(Feature(featuresDir, None, Nil, List(Problem.UnreadableFile(featuresDir, e.toString))))
+          List(Feature(featuresDir, None, Nil, List(Problem.ReadFailed(featuresDir, e.toString))))
       }
   }
 

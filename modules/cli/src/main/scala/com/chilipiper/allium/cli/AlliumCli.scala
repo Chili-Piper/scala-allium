@@ -1,6 +1,6 @@
 package com.chilipiper.allium.cli
 
-import com.chilipiper.allium.model.{CheckOutput, CliResult, ParseOutput, PlanOutput}
+import com.chilipiper.allium.model.{CheckOutput, CliResult, Command, ParseOutput, PlanOutput}
 
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream}
 import java.net.URI

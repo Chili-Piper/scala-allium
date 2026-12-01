@@ -17,7 +17,11 @@ object SourceLocation {
     def show: String = SourceLocation.show(path) + line.fold("")(l => s":$l" + column.fold("")(c => s":$c"))
   }
 
-  /** A test of a suite (munit, ScalaTest). */
+  /** A test of a suite (munit, ScalaTest).
+    *
+    * @param suite
+    *   the fully qualified class name of the suite
+    */
   final case class Test(suite: String, name: String) extends SourceLocation {
     def show: String = s"$suite: $name"
   }

@@ -28,7 +28,7 @@ class ScalaTestCoverageSuite extends munit.FunSuite {
           spec,
           ObligationId("contract-invariant.CryptoOps.HashDefinition"),
           "obligation:",
-          SourceLocation.Test(suite.suiteName, "hash is lowercase hex"),
+          SourceLocation.Test(suite.getClass.getName, "hash is lowercase hex"),
         ),
       ),
     )
@@ -60,7 +60,7 @@ class ScalaTestCoverageSuite extends munit.FunSuite {
     assertEquals(ScalaTestCoverage.markers(suite, spec).map(_.id.value), List("rule-success.Runs"))
     assertEquals(
       ScalaTestCoverage.problems(suite).map(_.show),
-      List(s"${suite.suiteName}: parked: 'parked' is tagged org.scalatest.Ignore"),
+      List(s"${suite.getClass.getName}: parked: 'parked' is tagged org.scalatest.Ignore"),
     )
   }
 }
