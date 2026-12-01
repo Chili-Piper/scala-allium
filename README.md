@@ -1,27 +1,28 @@
 # scala-allium
 
-Scala tools for [Allium](https://github.com/juxt/allium-tools) specifications. The main use: a test that fails when
-an obligation of `allium plan` has no test that covers it.
+Scala tools for [Allium](https://github.com/juxt/allium) specifications and the
+[allium-tools](https://github.com/juxt/allium-tools) CLI. The main use: a test that fails when an obligation of
+`allium plan` has no test that covers it.
 
 Cross-built for Scala 2.13 and 3.
 
 ## Modules
 
-| Module            | Depends on          | What it does                                                                          |
-|-------------------|---------------------|---------------------------------------------------------------------------------------|
-| `allium-model`    | –                   | Data types: `Obligation`, `Plan`, `Diagnostic`, `Problem`, `Tag`, `Layout`, data file entries; `orThrow` |
-| `allium-circe`    | model, circe        | Decodes the JSON of `allium plan/parse/check` and the data files                      |
-| `allium-cli`      | model               | Downloads a pinned CLI release (SHA-256 verified) and runs it                         |
-| `allium-coverage` | model               | Reconciles obligations with test tags. Pure, no I/O                                   |
-| `allium-gate`     | cli, circe, coverage, lint | The gate in one call: plans every spec, reads the data files, reconciles; `allium check` and lint |
-| `allium-gherkin`  | model, gherkin      | Reads `@obligation:<id>` tags from `.feature` files; bans skip tags                   |
-| `allium-scalatest` | model, scalatest   | Reads `obligation:<id>` tags from ScalaTest suites (`Suite.tags`)                     |
-| `allium-munit`    | model, munit        | Reads `obligation:<id>` tags from munit suites (`munitTests()`)                       |
-| `allium-scalacheck` | model, scalacheck | `InvariantProperty`: checks an Allium `invariant` after every step of random operation sequences; `PropertyCheck`: runs a property anywhere (a Cucumber step, a test) and returns the verdict |
-| `allium-lint`     | model, circe        | Checks the CLI does not make yet: undeclared `alias/config.param`, fatal warning codes |
+| Module              | Depends on                 | What it does                                                                |
+|---------------------|----------------------------|-----------------------------------------------------------------------------|
+| `allium-model`      | –                          | Data types: `Obligation`, `TestPlan`, `ParseResult`, `Diagnostic`, `Marker`, `Problem`, `Layout`, data file entries; `orThrow` |
+| `allium-cli`        | model                      | Downloads a pinned CLI release (SHA-256 verified) and runs it               |
+| `allium-circe`      | model, cli, circe          | Decodes the output of `allium plan/parse/check` and the data files          |
+| `allium-coverage`   | model                      | Reconciles obligations with test markers. Pure, no I/O                      |
+| `allium-lint`       | model                      | Checks the CLI does not make yet: undeclared `alias/config.param`, fatal warning codes |
+| `allium-gate`       | cli, circe, coverage, lint | The coverage gate: plans every spec, reads the data files, reconciles; `allium check` and lint |
+| `allium-gherkin`    | model, gherkin             | Reads `@obligation:<id>` markers from `.feature` files; skipped scenarios and empty outlines are problems |
+| `allium-scalatest`  | model, scalatest (Provided) | Reads `obligation:<id>` markers from ScalaTest suites (`Suite.tags`)       |
+| `allium-munit`      | model, munit (Provided)    | Reads `obligation:<id>` markers from munit suites (`munitTests()`)          |
+| `allium-scalacheck` | model, scalacheck          | `InvariantProperty`: checks an Allium `invariant` after every step of random operation sequences; `PropertyCheck.run`: runs a property anywhere and returns the verdict |
 
 The published modules: a solid arrow is a module dependency (`dependsOn`), a dotted one a third-party library. The
-unpublished `examples` module is left out.
+unpublished `examples` module is left out. ScalaTest and munit are `Provided`: your build's version is used.
 
 ```mermaid
 flowchart TD
@@ -29,25 +30,24 @@ flowchart TD
   gate --> circe["allium-circe"]
   gate --> coverage["allium-coverage"]
   gate --> lint["allium-lint"]
-  lint --> circe
-  lint --> model["allium-model"]
-  circe --> model
+  circe --> cli
+  circe --> model["allium-model"]
   cli --> model
   coverage --> model
+  lint --> model
   gherkin["allium-gherkin"] --> model
   scalatest["allium-scalatest"] --> model
   munit["allium-munit"] --> model
   scalacheck["allium-scalacheck"] --> model
 
   circe -.-> circeLib[("circe-core, circe-jawn")]
-  lint -.-> circeCore[("circe-core")]
   gherkin -.-> cucumber[("io.cucumber:gherkin")]
-  scalatest -.-> scalatestLib[("scalatest")]
-  munit -.-> munitLib[("munit")]
+  scalatest -.-> scalatestLib[("scalatest (Provided)")]
+  munit -.-> munitLib[("munit (Provided)")]
   scalacheck -.-> scalacheckLib[("scalacheck")]
 
   classDef thirdParty fill:#f5f5f5,stroke:#999,stroke-dasharray:4 3,color:#555
-  class circeLib,circeCore,cucumber,scalatestLib,munitLib,scalacheckLib thirdParty
+  class circeLib,cucumber,scalatestLib,munitLib,scalacheckLib thirdParty
 ```
 
 ```scala
@@ -59,16 +59,17 @@ libraryDependencies ++= List(
 
 ## The coverage gate
 
-Which kind of test fits which Allium construct (BDD, property, unit, boundary, structural): [docs/testing-strategy.md](docs/testing-strategy.md).
+Which kind of test fits which Allium construct (BDD, property, unit, boundary, structural):
+[docs/testing-strategy.md](docs/testing-strategy.md).
 
 How the gate checks a repository: the `allium` CLI reads the specs, `ObligationGate.run` reconciles the obligations with
-the tags of the tests and the data files, and `ObligationGate.lint` checks the specs themselves.
+the markers of the tests and the data files, and `ObligationGate.lint` checks the specs themselves.
 
 ```mermaid
 flowchart LR
-  subgraph repo["Repository"]
-    specs["Spec files: specs/NNN-name.allium<br/>entity · rule · config · surface · contract · invariant"]
-    data["Data files: specs/plan/<br/>out-of-scope.json · superseded.json · pending.json"]
+  subgraph repo["Repository (Layout)"]
+    specs["Spec files: specsDir/NNN-name.allium<br/>entity · rule · config · surface · contract · invariant"]
+    data["Data files: specsDir/plan/<br/>out-of-scope.json · superseded.json · pending.json"]
     tests["Tests<br/>Gherkin scenario: @obligation:id<br/>munit / ScalaTest test: obligation:id"]
   end
 
@@ -82,11 +83,11 @@ flowchart LR
   specs --> plan
   specs --> parse
 
-  plan --> obligations["Obligations by kind<br/>rule-success · rule-failure · entity-fields<br/>config-default · surface-actor · invariant · …"]
+  plan --> obligations["TestPlan: obligations by category<br/>rule_success · rule_failure · entity_fields<br/>config_default · surface_actor · invariant · …"]
   parse --> annotations["AnnotationObligations<br/>surface @guarantee → surface-guarantee.S.G<br/>contract @invariant → contract-invariant.C.I"]
-  tests --> tags["Tag<br/>GherkinCoverage.tags · MunitCoverage.tags<br/>ScalaTestCoverage.tags"]
+  tests --> markers["Marker<br/>GherkinCoverage.markers · MunitCoverage.markers<br/>ScalaTestCoverage.markers"]
   data --> exclusions["Exclusions<br/>ObligationGate.exclusions"]
-  property["InvariantProperty · PropertyCheck.run<br/>an invariant after every step"] -. "runs inside a tagged test" .-> tests
+  property["InvariantProperty · PropertyCheck.run<br/>an invariant after every step"] -. "runs inside a marked test" .-> tests
 
   subgraph gate["ObligationGate"]
     run["run → Coverage.reconcile"]
@@ -95,38 +96,41 @@ flowchart LR
 
   obligations --> run
   annotations --> run
-  tags --> run
+  markers --> run
   exclusions --> run
   check --> lint
   parse --> lint
 
   run --> statuses["Status of each obligation<br/>Covered · OutOfScope · Superseded · Pending · Missing"]
-  run --> problems["Problem<br/>MissingObligation · UnknownObligation · InvalidEntry · …"]
+  run --> problems["Problem<br/>MissingObligation · UnknownObligation · InvalidEntry · SkippedTest · …"]
   lint --> problems
   statuses -. "Missing" .-> problems
 ```
 
 Each obligation ends in exactly one status:
 
-- **covered**: a test of its spec carries the tag of the obligation: `@obligation:<id>` on a Gherkin scenario,
-  `obligation:<id>` on a munit or ScalaTest test;
+- **covered**: a test of its spec that runs carries the marker of the obligation: the tag `@obligation:<id>` on a
+  Gherkin scenario, `obligation:<id>` on a munit or ScalaTest test (upstream calls this a marker);
 - **superseded**: its construct is listed in `specs/plan/superseded.json`;
 - **out of scope**: it is listed in `specs/plan/out-of-scope.json`;
 - **pending**: it is listed in `specs/plan/pending.json` (a known gap, reported but not a problem);
 - **missing**: none of the above. This is a problem.
 
-A tag that names no obligation, and a stale entry in a data file, are problems too. Problems are values of the sealed
-`Problem` (`allium-model`), one case per kind (`MissingObligation`, `UnknownObligation`, `InvalidEntry`,
-`SkippedScenario`, `SpecDiagnostic`, …) with the spec, obligation, construct and `SourceLocation` (file and line, or
-suite and test) it is about; a diagnostic that the CLI gives without a file has no location. Filter, group and
-count them by case; `show` is the message. A missing obligation names
-both tag forms, since the gate cannot know which framework will test it.
+A test that does not run covers nothing: a Gherkin scenario with a skip tag (`@wip`, `@ignore`, …), a Scenario Outline
+without example rows, an ignored or pending munit test, an ignored ScalaTest test. A marker that names no obligation,
+and a stale or duplicate entry in a data file, are problems too.
+
+Problems are values of the sealed `Problem` (`allium-model`), one case per kind (`MissingObligation`,
+`UnknownObligation`, `InvalidEntry`, `SkippedTest`, `NoExamples`, `SpecDiagnostic`, `NestedSpec`, …) with the spec
+(`SpecRef`: name and file), obligation, construct and `SourceLocation` (file and line, or suite and test) it is about.
+A diagnostic that `allium parse` gives with a span only has no location. Filter, group and count problems by case;
+`show` is the message, `Problem.summary(problems)` the message of a failing assertion. A missing obligation names both
+marker forms, since the gate cannot know which framework will test it.
 
 `allium plan` has no obligation for a surface `@guarantee` or a contract `@invariant`. `AnnotationObligations.add`
-(called by the gate) derives them from `allium parse`: `surface-guarantee.<Surface>.<Name>` and `contract-invariant.<Contract>.<Name>`
-(categories `surface_guarantee`, `contract_invariant`), the ids proposed upstream for `allium plan`. When the CLI emits
-them, `add` keeps the CLI's and the tags stay the same. Which kind of test fits them:
-[docs/testing-strategy.md](docs/testing-strategy.md).
+(called by the gate) derives them from `allium parse`: `surface-guarantee.<Surface>.<Name>` and
+`contract-invariant.<Contract>.<Name>` (categories `surface_guarantee`, `contract_invariant`), the ids proposed upstream
+for `allium plan`. When the CLI emits them, `add` keeps the CLI's and the markers stay the same.
 
 ### Example (munit)
 
@@ -139,35 +143,45 @@ import java.nio.file.Paths
 import com.chilipiper.allium.cli.{AlliumCli, Release}
 import com.chilipiper.allium.gate.ObligationGate
 import com.chilipiper.allium.gherkin.{Feature, GherkinCoverage}
+import com.chilipiper.allium.model.Problem
 import com.chilipiper.allium.model.syntax._
 
 class ObligationCoverageSuite extends munit.FunSuite {
-  private val root = Paths.get(".").toAbsolutePath.normalize
-  private lazy val gate =
+  private lazy val gate = {
+    val root = ObligationGate.findRoot(Paths.get("")).orThrow
     ObligationGate(AlliumCli.download(Release.latest, root.resolve("target/allium-cli")).orThrow, root)
+  }
 
   test("every obligation is covered") {
-    val features = Feature.readAll(root.resolve(gate.layout.featuresDir), root)
-    val result = gate.run(GherkinCoverage.tags(features), GherkinCoverage.problems(features)).orThrow
+    val features = Feature.readAll(gate.root, gate.layout)
+    val result = gate.run(GherkinCoverage.markers(features, gate.layout), GherkinCoverage.problems(features)).orThrow
     assert(result.isClean, result.summary)
   }
 
   test("the specs pass allium check and the lint checks") {
     val problems = gate.lint.orThrow
-    assert(problems.isEmpty, problems.map(_.show).mkString("\n"))
+    assert(problems.isEmpty, Problem.summary(problems))
   }
 }
 ```
 
-`gate.run(tags, problems)` runs `allium plan` and `allium parse` on every `*.allium` file in `specs/`, adds the
-obligations of `AnnotationObligations`, reads the data files (`gate.exclusions`; a missing file has no entries) and
-calls `Coverage.reconcile`. `problems` are the caller's own (here: unreadable feature files and skipped scenarios,
-`GherkinCoverage.problems`); they come first. The result is a `Reconciliation`: `isClean` when there is no problem,
-`reportLines` (a line per spec, then the total line) and `summary` (the problems, then the report lines) for messages.
+`ObligationGate.findRoot(from)` walks up from `from` to the nearest directory that has the specs directory, so the test
+finds the repository root also when the build runs it in a module directory.
 
-`gate.lint` runs `allium check` on `specs/` and returns its failing diagnostics (`AlliumLint.failing`: errors, and the
-warning codes in `fatalCodes`), then the undeclared `alias/config.param` references. It is a separate test: a spec that
-the CLI rejects is a different failure than a test that is missing.
+The specs are the `*.allium` files directly in the specs directory. A `.allium` file in a subdirectory is a
+`Problem.NestedSpec` of both `run` and `lint`: the gate does not plan it.
+
+`gate.run(markers, problems)` runs `allium plan` and `allium parse` on every spec, adds the obligations of
+`AnnotationObligations`, reads the data files (`gate.exclusions`; a missing file has no entries) and calls
+`Coverage.reconcile`. `problems` are the caller's own (here: unreadable feature files, skipped scenarios, outlines
+without examples, `GherkinCoverage.problems`); they come first. The result is a `Reconciliation`: `isClean` when there
+is no problem, `reportLines` (a line per spec, then the total line) and `summary` (the problems, then the report lines)
+for messages.
+
+`gate.lint` runs `allium check` on the specs and returns, sorted by file, its failing diagnostics
+(`AlliumLint.failing`: errors, and the warning codes in `fatalCodes`), the undeclared `alias/config.param` references
+(a `use` path resolves against the directory of the spec that has it) and the nested specs. It is a separate test: a
+spec that the CLI rejects is a different failure than a test that is missing.
 
 A gate runs `allium plan` and `allium parse` once per spec, and `run` and `lint` share the output (a `copy` of the gate
 starts afresh). Keep one gate for the suite (a `lazy val`). A spec or data file that cannot be read is an
@@ -185,10 +199,10 @@ ObligationGate(
 )
 ```
 
-`Layout` (`allium-model`) holds the paths relative to `root`, as `Path`: `specsDir` (`specs`; the spec files are
-`<specsDir>/<spec>.allium`), `featuresDir` (`features`; one directory per spec) and the three data files
-(`outOfScope`, `superseded`, `pending`; by default in `<specsDir>/plan/`, so they move with the specs). Paths in
-messages use `/` on every platform.
+`Layout` (`allium-model`) holds the paths relative to `root`, as `Path`: `specsDir` (`specs`; a spec file is always
+`<specsDir>/<spec>.allium`, built by `layout.spec(name)`), `featuresDir` (`features`; a feature belongs to the spec of
+the first directory under it) and the three data files (`outOfScope`, `superseded`, `pending`; by default in
+`<specsDir>/plan/`, so they move with the specs). Paths in messages use `/` on every platform.
 
 ### Tests other than Gherkin scenarios
 
@@ -201,27 +215,34 @@ test("hash is lowercase hex", Tag("obligation:contract-invariant.CryptoOps.HashD
 // munit (allium-munit)
 test("hash is lowercase hex".tag(new munit.Tag("obligation:contract-invariant.CryptoOps.HashDefinition"))) { … }
 
-val tags =
-  GherkinCoverage.tags(features) ++
-    ScalaTestCoverage.tags(new CryptoOpsSuite, SpecName("001-auth")) ++
-    MunitCoverage.tags(new TokenStoreSuite, SpecName("001-auth"))
+val markers =
+  GherkinCoverage.markers(features, gate.layout) ++
+    ScalaTestCoverage.markers(new CryptoOpsSuite, SpecName("001-auth")) ++
+    MunitCoverage.markers(new TokenStoreSuite, SpecName("001-auth"))
+val problems =
+  GherkinCoverage.problems(features) ++ ScalaTestCoverage.problems(new CryptoOpsSuite) ++
+    MunitCoverage.problems(new TokenStoreSuite)
 ```
 
-Every tag source takes the tests, then the spec (`specOf` for Gherkin, which reads it from the directory), then the
-`prefix`. A `Tag` keeps its label as written and its `SourceLocation`, so a message about it shows both.
+Every source takes the tests, then the spec (the `Layout` for Gherkin, which reads it from the directory), then the
+`prefix`. A `Marker` keeps its prefix and its `SourceLocation`, so a message shows the tag as written and where it is.
 
 A top-level `invariant` must hold after every state-changing rule; `allium-scalacheck` checks that on random sequences
 of operations, each generated from the current state:
 
 ```scala
 test("invariant NonNegativeStock", Tag("obligation:invariant.NonNegativeStock")) {
-  check(InvariantProperty("NonNegativeStock")(Gen.const(Stock.empty), Stock.operations, Stock.apply)(_.count >= 0))
+  check(
+    InvariantProperty(ConstructName("NonNegativeStock"))(Gen.const(Stock.empty), Stock.operations, Stock.apply)(
+      _.count >= 0,
+    ),
+  )
 }
 ```
 
 A failure names the step and the operation that broke the invariant. Run it in memory on the pure rules, like a unit
-test; an invariant that only the database enforces (a unique index) gets one slow test instead. Laws for `value-equality` and `enum-comparable`
-are in cats-kernel-laws (discipline).
+test; an invariant that only the database enforces (a unique index) gets one slow test instead. Laws for
+`value_equality` and `enum_comparable` obligations are in cats-kernel-laws (discipline).
 
 Prefer Gherkin scenarios for every obligation, properties included: a "for any …" step runs a ScalaCheck property with
 `PropertyCheck.run`. Which technique fits which construct, with a scenario for each:
@@ -230,16 +251,17 @@ Prefer Gherkin scenarios for every obligation, properties included: a "for any �
 ### Data files
 
 The files are JSON arrays, decoded by `AlliumJson.outOfScope`, `AlliumJson.superseded` and `AlliumJson.pending`, and
-read together by `gate.exclusions` into one `Exclusions` value. An unknown field is an
-error, so a typo does not silently change an entry.
+read together by `gate.exclusions` into one `Exclusions` value. An unknown field, an empty `reason` and an empty `by`
+are errors, so a typo does not silently change an entry. The same entry twice is a problem.
 
-`specs/plan/out-of-scope.json`: an obligation of a spec, or a category (the id up to its first dot) of one spec or,
-without `spec`, of every spec.
+`specs/plan/out-of-scope.json`: an obligation of a spec, or a `category` of one spec or, without `spec`, of every spec.
+The category is written as `allium plan` prints it (`surface_exposure`, not the id prefix `surface-exposure`). A
+category entry that matches no obligation is stale, a problem.
 
 ```json
 [
   { "spec": "001-auth", "obligation": "value-equality.Token", "reason": "Scala case class: equality is structural" },
-  { "category": "surface-exposure", "reason": "no UI" }
+  { "category": "surface_exposure", "reason": "no UI" }
 ]
 ```
 
@@ -270,36 +292,50 @@ out of scope, superseded or not in the plan is a problem, so the list only shrin
 
 ### Without the gate
 
-`Coverage.reconcile(plans, tags, exclusions, settings)` is the pure step under the gate: `allium-coverage` does no I/O.
-`Settings(layout, specOrder)` defaults to `Settings.default`, `Exclusions(outOfScope, superseded, pending)` to
-`Exclusions.none`.
+`Coverage.reconcile(plans, markers, exclusions, layout, specOrder)` is the pure step under the gate: `allium-coverage`
+does no I/O. `exclusions` defaults to `Exclusions.none`, `layout` to `Layout.default`, `specOrder` to
+`SpecOrder.numericPrefix`.
 
 ## Allium CLI
 
 `AlliumCli.download(Release.latest, cacheDir)` downloads the release for this machine (Linux and macOS on x86_64 and
 arm64, Windows on x86_64) and checks its SHA-256. The `SHA256SUMS.txt` of a `juxt/allium-tools` release does not cover
-the CLI archives, so `Release` pins their checksums (`Sha256`). `Release.find(Version("3.6.1"))` looks up a known
-release; for another version, pass your own `Release(version, checksums)`.
-`AlliumCli.at(path)` uses a binary you already have.
+the CLI archives, so `Release` pins their checksums (`Sha256.parse` accepts either case). `Release.find(Version("3.6.1"))`
+looks up a known release; for another version, pass your own `Release(version, checksums)`. `AlliumCli.at(path)` uses
+a binary you already have.
 
-The CLI exits non-zero on warnings and on error diagnostics, and still prints its JSON report. So only an empty stdout
-is an error.
+The download has a connect and a request timeout (`downloadTimeout`, default 5 minutes); a CLI run that takes longer
+than `timeout` (default 2 minutes) is killed. When two JVMs install the same binary at once, the second uses the first
+one's. The cached binary is not hashed again: the pins cover the archives, not the binaries, and whoever can write the
+cache can also replace a stored hash.
+
+`cli.plan(root, spec)`, `cli.parse(root, spec)` and `cli.check(root, specs)` take paths relative to `root` (or absolute
+under it) and return the run (`PlanOutput`, `ParseOutput`, `CheckOutput`) for `AlliumJson.plan`, `AlliumJson.parse`
+and `AlliumJson.check`. The CLI exits non-zero on warnings and on error diagnostics, and still prints its JSON report,
+so only an empty stdout is a CLI error. Output that does not decode keeps the exit code and stderr in its error.
 
 ### Errors
 
-Every operation that can fail returns `Either[E, A]`, where `E` is the module's error type, an `Exception`:
+Every operation that can fail returns `Either[E, A]`, where `E` is the module's sealed error type, an `Exception`:
 
 - `allium-cli`: `AlliumCliError` — `UnsupportedPlatform`, `NoChecksum`, `ChecksumMismatch`, `DownloadFailed`,
-  `IoFailed`, `CommandFailed` (with the CLI's `Result`);
-- `allium-circe`: `AlliumJsonError`, with the jawn parsing or circe decoding failure as its cause;
-- `allium-gate`: `ObligationGateError`, with the file in its message and the `AlliumCliError`, `AlliumJsonError` or
-  I/O failure as its cause;
+  `DownloadTimedOut`, `IoFailed`, `OutsideRoot`, `TimedOut`, `CommandFailed` (with the CLI's `Result`);
+- `allium-circe`: `AlliumJsonError` — `BadCliOutput` (with the CLI's `Result`), `BadDataFile`; the jawn parsing or
+  circe decoding failure is the cause;
+- `allium-gate`: `ObligationGateError` — `CliFailed`, `BadJson`, `ReadFailed`, `NoSpecs`, `BadSpecName`,
+  `RootNotFound`, each with the file it is about;
 - `allium-scalacheck`: `PropertyFailed`, with the ScalaCheck `Test.Result`.
 
-`cli.plan(root, file).flatMap(AlliumJson.plan)` is an `Either[Exception, Plan]`. In a test, take the value or throw the
-error itself with `orThrow` (`import com.chilipiper.allium.model.syntax._`; in `allium-model`, which every module
+`cli.plan(root, spec).flatMap(AlliumJson.plan)` is an `Either[Exception, TestPlan]`. In a test, take the value or throw
+the error itself with `orThrow` (`import com.chilipiper.allium.model.syntax._`; in `allium-model`, which every module
 depends on). It is `either.toTry.get` without a partial `get`, which linters (WartRemover `TryPartial`) and reviewers
 reject.
+
+## Names
+
+The names follow upstream Allium where it has one: `TestPlan`, `ParseResult`, `Module`, `Declaration` (`Decl`),
+`BlockKind`, `AnnotationKind`, `ObligationCategory`, `sourceConstruct`, `sourceSpan`, `Severity` (error, warning, info),
+and `Marker` for what a test carries to name the obligation it covers.
 
 ## Development
 
@@ -307,7 +343,8 @@ reject.
 ./sbt ci
 ```
 
-The tests of `allium-cli`, `allium-circe`, `allium-gate` and `allium-lint` download the pinned CLI into `target/allium-cli`.
+The tests of `allium-cli`, `allium-circe`, `allium-gate`, `allium-lint` and `examples` download the pinned CLI into
+`target/allium-cli`.
 
 ## Publishing
 
