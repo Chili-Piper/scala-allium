@@ -17,7 +17,7 @@ Cross-built for Scala 2.13 and 3.
 | `allium-gherkin`  | coverage, gherkin   | Reads `@obligation:<id>` tags from `.feature` files; bans skip tags                   |
 | `allium-scalatest` | coverage, scalatest | Reads `obligation:<id>` tags from ScalaTest suites (`Suite.tags`)                     |
 | `allium-munit`    | coverage, munit     | Reads `obligation:<id>` tags from munit suites (`munitTests()`)                       |
-| `allium-scalacheck` | model, scalacheck | `InvariantProperty`: checks an Allium `invariant` after every step of random operation sequences; `PropertyStep`: runs a property inside a Cucumber step |
+| `allium-scalacheck` | model, scalacheck | `InvariantProperty`: checks an Allium `invariant` after every step of random operation sequences; `PropertyCheck`: runs a property anywhere (a Cucumber step, a test) and returns the verdict |
 | `allium-lint`     | model, circe        | Checks the CLI does not make yet: undeclared `alias/config.param`, fatal warning codes |
 
 ```scala
@@ -126,7 +126,7 @@ test; an invariant that only the database enforces (a unique index) gets one slo
 are in cats-kernel-laws (discipline).
 
 Prefer Gherkin scenarios for every obligation, properties included: a "for any …" step runs a ScalaCheck property with
-`PropertyStep.check`. Which technique fits which construct, with a scenario for each:
+`PropertyCheck.run`. Which technique fits which construct, with a scenario for each:
 [docs/testing-strategy.md](docs/testing-strategy.md).
 
 ### Data files
@@ -183,7 +183,8 @@ out of scope, superseded or not in the plan is a problem, so the list only shrin
 
 `AlliumCli.download(Release.latest, cacheDir)` downloads the release for this machine (Linux and macOS on x86_64 and
 arm64, Windows on x86_64) and checks its SHA-256. The `SHA256SUMS.txt` of a `juxt/allium-tools` release does not cover
-the CLI archives, so `Release` pins their checksums. For another version, pass your own `Release(version, checksums)`.
+the CLI archives, so `Release` pins their checksums (`Sha256`). `Release.find(Version("3.6.1"))` looks up a known
+release; for another version, pass your own `Release(version, checksums)`.
 `AlliumCli.at(path)` uses a binary you already have.
 
 The CLI exits non-zero on warnings and on error diagnostics, and still prints its JSON report. So only an empty stdout

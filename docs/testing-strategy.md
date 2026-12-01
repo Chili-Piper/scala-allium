@@ -111,7 +111,7 @@ Scenario: rule ExpireAuthCode — an auth code expires after its lifetime
 
 ### Properties in a step
 
-A "for any" step builds the property and runs it with `allium-scalacheck` `PropertyStep.check`, which returns the
+A "for any" step builds the property and runs it with `allium-scalacheck` `PropertyCheck.run`, which returns the
 verdict as a value (`Left(PropertyFailed)` with the counterexample and the labels):
 
 ```scala
@@ -119,7 +119,7 @@ Then("""it is a Super Admin's, an ordinary user's, or manages at least one works
   val prop = Prop.forAll(rolesGen, tenantGen, gatesGen) { (roles, tenant, gates) =>
     derive(gates, tenant, roles).forall(s => s.isSuperAdmin || s.selfOnly || s.managedWorkspaces.nonEmpty)
   }
-  PropertyStep.check("WorkspaceManagerGrantsHaveWorkspaces", prop).left.foreach(e => fail(e.getMessage, e))
+  PropertyCheck.run("WorkspaceManagerGrantsHaveWorkspaces", prop).orThrow
 }
 ```
 
@@ -136,7 +136,7 @@ reads tags from the test framework's own model of the tests; scala-allium never 
 | `allium-gherkin` | Exists | `@obligation:<id>` on a scenario, its `Feature:`/`Rule:` or `Examples:` | BDD scenarios |
 | `allium-scalatest` | Exists | `Tag("obligation:<id>")` on a test (`Suite.tags`, nested suites included) of the suites you pass | ScalaTest unit, integration and property tests |
 | `allium-munit` | Exists | `Tag("obligation:<id>")` on a test (`Test.tags`) | munit unit, integration and property tests |
-| `allium-scalacheck` | Exists | – | `InvariantProperty`: random operation sequences, each operation generated from the current state, the invariant checked after every step. `PropertyStep.check`: run a property inside a Cucumber step (or any test) and get the verdict as a value. Not a tag source: properties run inside a scenario, a ScalaTest or a munit test and are tagged there |
+| `allium-scalacheck` | Exists | – | `InvariantProperty`: random operation sequences, each operation generated from the current state, the invariant checked after every step. `PropertyCheck.run`: run a property inside a Cucumber step (or any test) and get the verdict as a value. Not a tag source: properties run inside a scenario, a ScalaTest or a munit test and are tagged there |
 
 All sources produce the same `Coverage` input, so one project can mix them. Prefer one: Gherkin.
 
