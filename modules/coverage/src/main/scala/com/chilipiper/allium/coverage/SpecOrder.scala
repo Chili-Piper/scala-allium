@@ -1,0 +1,22 @@
+package com.chilipiper.allium.coverage
+
+import com.chilipiper.allium.model.SpecName
+
+/** Which specs are later than others: a construct can only be superseded by a rule of a later spec. */
+trait SpecOrder {
+  def isLater(spec: SpecName, than: SpecName): Boolean
+}
+
+object SpecOrder {
+
+  /** By the number the spec name starts with: `002-b` is later than `001-a`. A name without a number is never later. */
+  val numericPrefix: SpecOrder = new SpecOrder {
+    private def number(s: SpecName): Option[Int] = s.value.takeWhile(_.isDigit).toIntOption
+    def isLater(spec: SpecName, than: SpecName): Boolean =
+      number(spec).exists(n => number(than).exists(n > _))
+  }
+
+  /** Any other spec counts as later. */
+  val any: SpecOrder = (spec: SpecName, than: SpecName) => spec != than
+
+}

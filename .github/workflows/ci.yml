@@ -39,7 +39,7 @@ jobs:
         cache: 'sbt'
     - uses: sbt/setup-sbt@v1
     - name: Test the CLI and the examples
-      run: sbt cli/test examples/test
+      run: sbt cli/test gate/test examples/test
 
   publish:
     needs: [ test, test-windows ]

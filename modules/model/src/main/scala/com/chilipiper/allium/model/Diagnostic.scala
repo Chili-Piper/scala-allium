@@ -1,12 +1,14 @@
 package com.chilipiper.allium.model
 
+import java.nio.file.Path
+
+/** The severities of allium-tools: error, warning, info. */
 sealed trait Severity extends Product with Serializable
 
 object Severity {
   case object Error extends Severity
   case object Warning extends Severity
   case object Info extends Severity
-  case object Hint extends Severity
 
   /** A severity this library does not know, as printed by the CLI. */
   final case class Other(value: String) extends Severity
@@ -17,27 +19,33 @@ object Severity {
       case "error"   => Error
       case "warning" => Warning
       case "info"    => Info
-      case "hint"    => Hint
       case _         => Other(value)
     }
 }
 
-/** A 1-based position in a spec file (`allium check`). */
-final case class Location(file: Option[String], line: Option[Int], column: Option[Int])
+/** The code of a diagnostic, for example `allium.config.undefinedReference`. */
+final case class DiagnosticCode(value: String) extends AnyVal {
+  override def toString: String = value
+}
 
-/** A diagnostic of the `allium` CLI. `check` gives a [[Location]], `parse` and `plan` give a [[Span]]. */
-final case class Diagnostic(
-    code: Option[String],
-    severity: Severity,
-    message: String,
-    location: Option[Location],
-    span: Option[Span],
-) {
+/** A 1-based line and column of a spec file, as `allium check` and `allium plan` print them. */
+final case class Location(file: Path, line: Int, column: Int)
+
+/** Where a diagnostic is: `allium check` and `allium plan` give a [[Location]], `allium parse` a [[Span]]. */
+sealed trait Position extends Product with Serializable
+
+object Position {
+  final case class At(location: Location) extends Position
+  final case class In(span: Span) extends Position
+}
+
+/** A diagnostic of the `allium` CLI. */
+final case class Diagnostic(code: Option[DiagnosticCode], severity: Severity, message: String, position: Position) {
   def isError: Boolean = severity == Severity.Error
 
-  /** `file:line: code: message`, with the parts that are known. */
-  def show: String = {
-    val where = location.toList.flatMap(l => l.file.toList ++ l.line.map(_.toString).toList).mkString(":")
-    (List(where).filter(_.nonEmpty) ++ code.toList :+ message).mkString(": ")
-  }
+  /** `code: message`, or the message alone. */
+  def show: String = code.fold(message)(c => s"$c: $message")
 }
+
+/** The `allium check` result of one spec file. */
+final case class CheckReport(specFile: Path, diagnostics: List[Diagnostic])

@@ -1,5 +1,6 @@
 package com.chilipiper.allium.scalacheck
 
+import com.chilipiper.allium.model.ConstructName
 import org.scalacheck.{Gen, Prop}
 
 /** A stateful property for a top-level Allium `invariant`: the invariant must hold after every state-changing rule, so
@@ -9,7 +10,7 @@ import org.scalacheck.{Gen, Prop}
   *
   * {{{
   * test("invariant NonNegativeStock", Tag("obligation:invariant.NonNegativeStock")) {
-  *   check(InvariantProperty("NonNegativeStock")(Gen.const(Stock.empty), Stock.operations, Stock.apply)(_.count >= 0))
+  *   check(InvariantProperty(ConstructName("NonNegativeStock"))(Gen.const(Stock.empty), Stock.operations, Stock.apply)(_.count >= 0))
   * }
   * }}}
   *
@@ -30,14 +31,15 @@ object InvariantProperty {
     * @param step
     *   the state after an operation
     * @param maxSteps
-    *   the longest sequence of operations
+    *   the longest sequence of operations, at least 0
     * @param holds
     *   the invariant
     */
   def apply[S, Op](
-      name: String,
+      name: ConstructName,
       maxSteps: Int = 30,
   )(initial: Gen[S], operation: S => Gen[Op], step: (S, Op) => S)(holds: S => Boolean): Prop = {
+    require(maxSteps >= 0, s"maxSteps is at least 0: $maxSteps")
     def steps(s: S, n: Int): Gen[List[Op]] =
       if (n <= 0) Gen.const(Nil) else operation(s).flatMap(op => steps(step(s, op), n - 1).map(op :: _))
 
@@ -51,7 +53,7 @@ object InvariantProperty {
     Prop.forAllNoShrink(run) { case (s0, ops) => check(name, s0, ops, step, holds) }
   }
 
-  private def check[S, Op](name: String, s0: S, ops: List[Op], step: (S, Op) => S, holds: S => Boolean): Prop = {
+  private def check[S, Op](name: ConstructName, s0: S, ops: List[Op], step: (S, Op) => S, holds: S => Boolean): Prop = {
     val states = ops.scanLeft(s0)(step)
     states.zipWithIndex.find { case (s, _) => !holds(s) } match {
       case None         => Prop.passed

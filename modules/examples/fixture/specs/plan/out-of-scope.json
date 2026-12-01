@@ -5,7 +5,7 @@
     "reason": "the Scala case class has these fields by construction"
   },
   {
-    "category": "config-default",
+    "category": "config_default",
     "reason": "defaults are read from configuration, not tested"
   }
 ]

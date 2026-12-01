@@ -11,16 +11,16 @@ class DataFileCodecsSuite extends munit.FunSuite {
     val json =
       """[
         |  {"spec": "001-a", "obligation": "value-equality.V", "reason": "case class"},
-        |  {"spec": "001-a", "category": "config-default", "reason": "configuration"},
-        |  {"category": "surface-exposure", "reason": "no UI"}
+        |  {"spec": "001-a", "category": "config_default", "reason": "configuration"},
+        |  {"category": "surface_exposure", "reason": "no UI"}
         |]""".stripMargin
     assertEquals(
       AlliumJson.outOfScope(json),
       Right(
         List(
-          OutOfScope(Some(A), Selector.Id(ObligationId("value-equality.V")), "case class"),
-          OutOfScope(Some(A), Selector.Kind("config-default"), "configuration"),
-          OutOfScope(None, Selector.Kind("surface-exposure"), "no UI"),
+          OutOfScope.ForObligation(A, ObligationId("value-equality.V"), "case class"),
+          OutOfScope.ForCategory(Some(A), ObligationCategory.ConfigDefault, "configuration"),
+          OutOfScope.ForCategory(None, ObligationCategory.SurfaceExposure, "no UI"),
         ),
       ),
     )
@@ -37,6 +37,12 @@ class DataFileCodecsSuite extends munit.FunSuite {
     )
     assert(error("""{"spec": "001-a", "categroy": "x", "reason": "r"}""").contains("unknown fields categroy"))
     assert(error("""{"spec": "001-a", "category": "x"}""").contains("reason"))
+    assert(error("""{"spec": "001-a", "category": "x", "reason": " "}""").contains("a reason is not empty"))
+    assert(
+      error("""{"category": "config-default", "reason": "r"}""")
+        .contains("write the category as `allium plan` prints it, config_default"),
+    )
+    assert(error("""{"spec": "a/b", "category": "x", "reason": "r"}""").contains("no path separator"))
   }
 
   test("superseded: a construct and the rules that supersede it") {
@@ -48,8 +54,8 @@ class DataFileCodecsSuite extends munit.FunSuite {
       Right(
         List(
           Supersession(
-            ConstructRef(A, "Old"),
-            List(ConstructRef(B, "New"), ConstructRef(B, "Newer")),
+            ConstructRef(A, ConstructName("Old")),
+            ::(ConstructRef(B, ConstructName("New")), List(ConstructRef(B, ConstructName("Newer")))),
           ),
         ),
       ),

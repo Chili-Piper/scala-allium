@@ -111,7 +111,7 @@ Scenario: rule ExpireAuthCode — an auth code expires after its lifetime
 
 ### Properties in a step
 
-A "for any" step builds the property and runs it with `allium-scalacheck` `PropertyStep.check`, which returns the
+A "for any" step builds the property and runs it with `allium-scalacheck` `PropertyCheck.run`, which returns the
 verdict as a value (`Left(PropertyFailed)` with the counterexample and the labels):
 
 ```scala
@@ -119,7 +119,7 @@ Then("""it is a Super Admin's, an ordinary user's, or manages at least one works
   val prop = Prop.forAll(rolesGen, tenantGen, gatesGen) { (roles, tenant, gates) =>
     derive(gates, tenant, roles).forall(s => s.isSuperAdmin || s.selfOnly || s.managedWorkspaces.nonEmpty)
   }
-  PropertyStep.check("WorkspaceManagerGrantsHaveWorkspaces", prop).left.foreach(e => fail(e.getMessage, e))
+  PropertyCheck.run("WorkspaceManagerGrantsHaveWorkspaces", prop).orThrow
 }
 ```
 
@@ -128,17 +128,21 @@ class of the spec, next to the other steps. `InvariantProperty` gives the "for a
 
 ## Test frameworks that can report coverage
 
-The gate reconciles obligation ids with *tags*. Any test that carries the tag `obligation:<id>` counts. Each source
-reads tags from the test framework's own model of the tests; scala-allium never scans source files.
+The gate reconciles obligation ids with *markers* (upstream's word for what names an obligation in a test). Here a
+marker is a tag: any test that runs and carries the tag `obligation:<id>` counts. Each source reads the tags from the
+test framework's own model of the tests; scala-allium never scans source files.
 
-| Module | Status | Source of tags | Use it for |
+| Module | Status | Source of markers | Use it for |
 |---|---|---|---|
-| `allium-gherkin` | Exists | `@obligation:<id>` on a scenario, its `Feature:`/`Rule:` or `Examples:` | BDD scenarios |
-| `allium-scalatest` | Exists | `Tag("obligation:<id>")` on a test (`Suite.tags`, nested suites included) of the suites you pass | ScalaTest unit, integration and property tests |
-| `allium-munit` | Exists | `Tag("obligation:<id>")` on a test (`Test.tags`) | munit unit, integration and property tests |
-| `allium-scalacheck` | Exists | – | `InvariantProperty`: random operation sequences, each operation generated from the current state, the invariant checked after every step. `PropertyStep.check`: run a property inside a Cucumber step (or any test) and get the verdict as a value. Not a tag source: properties run inside a scenario, a ScalaTest or a munit test and are tagged there |
+| `allium-gherkin` | Exists | `@obligation:<id>` on a scenario, its `Feature:`/`Rule:` or `Examples:`; not on a skipped scenario or an outline without example rows | BDD scenarios |
+| `allium-scalatest` | Exists | `Tag("obligation:<id>")` on a test (`Suite.tags`, nested suites included) of the suites you pass; not on an ignored test | ScalaTest unit, integration and property tests |
+| `allium-munit` | Exists | `new munit.Tag("obligation:<id>")` on a test (`Test.tags`); not on an ignored or pending test | munit unit, integration and property tests |
+| `allium-scalacheck` | Exists | – | `InvariantProperty`: random operation sequences, each operation generated from the current state, the invariant checked after every step. `PropertyCheck.run`: run a property inside a Cucumber step (or any test) and get the verdict as a value. Not a tag source: properties run inside a scenario, a ScalaTest or a munit test and are tagged there |
 
-All sources produce the same `Coverage` input, so one project can mix them. Prefer one: Gherkin.
+All sources produce the same `Marker` values, with the same parameters (the tests, the spec, the prefix), so one
+project can mix them. A marker keeps its prefix and its `SourceLocation` (file and line for Gherkin, suite and test for
+munit and ScalaTest), so messages show the tag the way the test wrote it. Each source also has `problems`: tests that
+carry a marker but do not run. Prefer one source: Gherkin.
 
 ## Constructs without a plan obligation
 
@@ -153,7 +157,7 @@ with a `name`. scala-allium derives obligations from that output, with these ids
 
 The same ids and categories are proposed upstream for `allium plan`
 ([juxt/allium-tools](https://github.com/juxt/allium-tools)). When a CLI release emits them, scala-allium reads them from
-`allium plan` and stops deriving them; tags stay the same.
+`allium plan` and stops deriving them; markers stay the same.
 
 `@guidance` annotations have no name and are not obligations.
 

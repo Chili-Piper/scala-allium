@@ -1,10 +1,11 @@
 package com.chilipiper.allium.circe
 
-import com.chilipiper.allium.cli.TestCli
+import com.chilipiper.allium.cli.{AlliumCli, ParseOutput, PlanOutput, TestCli}
 import com.chilipiper.allium.model._
+import com.chilipiper.allium.model.syntax._
 
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.Files
+import java.nio.file.{Files, Paths}
 
 /** The decoders on the real output of the pinned CLI. */
 class AlliumJsonSuite extends munit.FunSuite {
@@ -52,50 +53,96 @@ class AlliumJsonSuite extends munit.FunSuite {
       |}
       |""".stripMargin
 
-  private def outline(text: String): Outline =
-    TestCli.cli.parseText(text).flatMap(AlliumJson.outline).fold(e => fail(e.getMessage, e), identity)
+  private def parsed(text: String): ParseResult =
+    TestCli.parseText(text).flatMap(AlliumJson.parse).orThrow
 
-  test("`allium parse` decodes to an outline with kinds, names, spans and annotations") {
-    val o = outline(spec)
-    assertEquals(o.diagnostics.filter(_.isError), Nil)
+  private def nameOf(d: Declaration): Option[String] =
+    d match {
+      case b: Declaration.Block     => b.name.map(_.value)
+      case i: Declaration.Invariant => Some(i.name.value)
+      case _                        => None
+    }
+
+  test("`allium parse` decodes to declarations with kinds, names, spans and annotations") {
+    val p = parsed(spec)
+    assertEquals(p.diagnostics.filter(_.isError), Nil)
+    assertEquals(p.module.version, Some(3))
     assertEquals(
-      o.declarations.map(d => d.kind -> d.name),
+      p.module.declarations.map {
+        case b: Declaration.Block => b.kind.toString -> nameOf(b)
+        case d                    => d.productPrefix -> nameOf(d)
+      },
       List(
-        DeclarationKind.Config -> None,
-        DeclarationKind.Contract -> Some("Store"),
-        DeclarationKind.Invariant -> Some("TopLevel"),
-        DeclarationKind.Surface -> Some("S"),
-        DeclarationKind.Entity -> Some("Thing"),
-        DeclarationKind.Rule -> Some("Later"),
-        DeclarationKind.Rule -> Some("Kept"),
+        "Config" -> None,
+        "Contract" -> Some("Store"),
+        "Invariant" -> Some("TopLevel"),
+        "Surface" -> Some("S"),
+        "Entity" -> Some("Thing"),
+        "Rule" -> Some("Later"),
+        "Rule" -> Some("Kept"),
       ),
     )
+    val store = p.module.declarations.collectFirst {
+      case b: Declaration.Block if b.kind == BlockKind.Contract => b
+    }.get
     assertEquals(
-      o.declarations(1).annotations.map(a => (a.kind, a.name, a.body)),
+      store.annotations.map(a => (a.kind, a.name.map(_.value), a.body)),
       List(
         (AnnotationKind.Invariant, Some("UniqueHash"), List("every hash is unique")),
         (AnnotationKind.Invariant, Some("OldHash"), List("@superseded by spec 002")),
       ),
     )
-    val later = o.declarations.find(_.name.contains("Later")).get
+    assertEquals(p.module.configParams, Set("limit"))
+    val later = p.module.declarations.collectFirst { case b: Declaration.Block if nameOf(b).contains("Later") => b }.get
     val bytes = spec.getBytes(UTF_8)
     assert(new String(bytes.slice(later.span.start, later.span.end), UTF_8).startsWith("rule Later {"))
   }
 
-  test("`allium parse` of a broken spec decodes with its error diagnostic") {
-    val o = outline("-- allium: 3\nrule A {\n    when: X()\n")
-    assert(o.diagnostics.exists(d => d.isError && d.message.contains("expected '}'")), o.diagnostics)
-    assert(o.diagnostics.forall(_.span.isDefined))
+  test("`allium parse` reads uses, config parameters named like keywords, and alias/config references") {
+    val p = parsed(
+      """-- allium: 3
+        |use "./a.allium" as a
+        |
+        |config {
+        |    timeout: Duration = 5.minutes
+        |    limit: Integer = 3
+        |}
+        |
+        |default Integer answer = 42
+        |
+        |open question "why?"
+        |
+        |rule R {
+        |    when: X(t)
+        |    requires: t = a/config.issuer
+        |    ensures: Done()
+        |}
+        |""".stripMargin,
+    )
+    assertEquals(p.diagnostics.filter(_.isError), Nil, p.diagnostics)
+    assertEquals(p.module.uses.map(u => (u.path, u.alias)), List(("./a.allium", Some("a"))))
+    assertEquals(p.module.configParams, Set("timeout", "limit"))
+    assertEquals(p.module.configReferences.map(r => (r.alias, r.param)), List(("a", "issuer")))
+    assert(p.module.declarations.exists(_.isInstanceOf[Declaration.Default]), p.module.declarations)
+    assert(p.module.declarations.exists(_.isInstanceOf[Declaration.OpenQuestion]), p.module.declarations)
   }
 
-  test("`allium plan` decodes to obligations with their spans") {
+  test("`allium parse` of a broken spec decodes with its error diagnostic at a span") {
+    val p = parsed("-- allium: 3\nrule A {\n    when: X()\n")
+    assert(p.diagnostics.exists(d => d.isError && d.message.contains("expected '}'")), p.diagnostics)
+    assert(p.diagnostics.forall(_.position.isInstanceOf[Position.In]))
+  }
+
+  test("`allium plan` decodes to obligations with their categories and spans") {
     val dir = Files.createTempDirectory("allium")
     Files.writeString(dir.resolve("x.allium"), spec)
-    val plan = TestCli.cli.plan(dir, "x.allium").flatMap(AlliumJson.plan).fold(e => fail(e.getMessage, e), identity)
-    val later = plan.obligations.filter(_.construct == "Later")
+    val plan = TestCli.cli.plan(dir, Paths.get("x.allium")).flatMap(AlliumJson.plan).orThrow
+    assertEquals(plan.version, Some(3))
+    val later = plan.obligations.filter(_.sourceConstruct == ConstructName("Later"))
     assert(later.exists(_.id == ObligationId("rule-success.Later")), later)
-    assert(later.exists(_.kind == "rule-failure"), later)
-    assert(later.forall(_.span.isDefined))
+    assert(later.exists(_.category == ObligationCategory.RuleFailure), later)
+    assert(plan.obligations.forall(o => !o.category.isInstanceOf[ObligationCategory.Other]), plan.obligations)
+    assert(later.forall(_.sourceSpan.isDefined))
     assertEquals(
       later.find(_.id == ObligationId("rule-failure.Later.1")).flatMap(_.expression),
       Some("t.name != \"x\""),
@@ -108,28 +155,67 @@ class AlliumJsonSuite extends munit.FunSuite {
     Files.createDirectory(dir.resolve("specs"))
     Files.writeString(dir.resolve("specs/a.allium"), spec)
     Files.writeString(dir.resolve("specs/b.allium"), "rule B {\n")
-    val reports = TestCli.cli.check(dir, "specs/").flatMap(AlliumJson.check).fold(e => fail(e.getMessage, e), identity)
-    assertEquals(reports.flatMap(_.specFile).toSet, Set("specs/a.allium", "specs/b.allium"))
-    val b = reports.find(_.specFile.contains("specs/b.allium")).get
-    assert(b.diagnostics.exists(d => d.isError && d.location.flatMap(_.line).contains(2)), b)
-  }
-
-  test("a plan without obligations or with a malformed obligation is an error") {
-    assert(AlliumJson.plan("""{"diagnostics": []}""").isLeft)
-    assert(AlliumJson.plan("""{"obligations": [{"id": "x"}]}""").isLeft)
-    assert(AlliumJson.single("{} {}").isLeft)
-    assertEquals(
-      AlliumJson.plan(
-        """{"obligations": [{"id": "a.B", "category": "c", "source_construct": "B", "description": "d"}]}""",
+    val reports = TestCli.cli
+      .check(dir, List(Paths.get("specs", "a.allium"), Paths.get("specs", "b.allium")))
+      .flatMap(AlliumJson.check)
+      .orThrow
+    assertEquals(reports.map(_.specFile).toSet, Set(Paths.get("specs", "a.allium"), Paths.get("specs", "b.allium")))
+    val b = reports.find(_.specFile == Paths.get("specs", "b.allium")).get
+    assert(
+      b.diagnostics.exists(d =>
+        d.isError && (d.position match {
+          case Position.At(l) => l.line == 2 && l.file == Paths.get("specs", "b.allium")
+          case Position.In(_) => false
+        }),
       ),
-      Right(Plan(List(Obligation(ObligationId("a.B"), "c", "B", "d", None)), Nil)),
+      b,
     )
   }
 
-  test("an error keeps the parsing or decoding failure as its cause") {
-    assert(AlliumJson.plan("{").left.exists(_.getCause.isInstanceOf[org.typelevel.jawn.ParseException]))
-    assert(AlliumJson.plan("""{"diagnostics": []}""").left.exists(_.getCause.isInstanceOf[io.circe.DecodingFailure]))
-    assertEquals(AlliumJson.single("{} {}").left.map(_.getMessage), Left("expected one JSON value, got 2"))
+  private def planOf(stdout: String): PlanOutput = PlanOutput(
+    AlliumCli.Result(List("plan", "x.allium"), 1, stdout, "boom"),
+  )
+
+  test("a plan without obligations or with a malformed obligation is an error") {
+    assert(AlliumJson.plan(planOf("""{"diagnostics": []}""")).isLeft)
+    assert(AlliumJson.plan(planOf("""{"obligations": [{"id": "x"}]}""")).isLeft)
+    assert(AlliumJson.plan(planOf("{} {}")).isLeft)
+    assertEquals(
+      AlliumJson.plan(
+        planOf("""{"obligations": [{"id": "a.B", "category": "c", "source_construct": "B", "description": "d"}]}"""),
+      ),
+      Right(
+        TestPlan(
+          None,
+          List(Obligation(ObligationId("a.B"), ObligationCategory.Other("c"), "d", ConstructName("B"), None)),
+          Nil,
+        ),
+      ),
+    )
+  }
+
+  test("an error keeps the run, and the parsing or decoding failure as its cause") {
+    AlliumJson.plan(planOf("{")) match {
+      case Left(e: AlliumJsonError.BadCliOutput) =>
+        assertEquals(e.result.exitCode, 1)
+        assert(e.getMessage.startsWith("allium plan x.allium (exit 1): "), e.getMessage)
+        assert(e.getMessage.endsWith("\nboom"), e.getMessage)
+        assert(e.getCause.isInstanceOf[org.typelevel.jawn.ParseException])
+      case other => fail(s"expected a bad CLI output, got $other")
+    }
+    assert(
+      AlliumJson.plan(planOf("""{"diagnostics": []}""")).left.exists(_.getCause.isInstanceOf[io.circe.DecodingFailure]),
+    )
+    assert(AlliumJson.plan(planOf("{} {}")).left.exists(_.getMessage.contains("expected one JSON value, got 2")))
+  }
+
+  test("the output of another command does not decode as a parse") {
+    val plan = TestCli.parseText("-- allium: 3\nrule A {\n    when: X()\n    ensures: Done()\n}\n").orThrow
+    val dir = Files.createTempDirectory("allium-wrong")
+    Files.writeString(dir.resolve("x.allium"), "-- allium: 3\nrule A {\n    when: X()\n    ensures: Done()\n}\n")
+    val planOutput = TestCli.cli.plan(dir, Paths.get("x.allium")).orThrow
+    assert(AlliumJson.parse(plan).isRight)
+    assert(AlliumJson.parse(ParseOutput(planOutput.result)).isLeft)
   }
 
 }
