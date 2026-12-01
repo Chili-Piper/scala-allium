@@ -10,11 +10,11 @@ object AlliumCliError {
       extends AlliumCliError(s"allium: unsupported platform: OS $osName, architecture $osArch")
 
   /** The release pins no checksum for the target, so it cannot be downloaded safely. */
-  final case class NoChecksum(version: String, target: Target)
+  final case class NoChecksum(version: Version, target: Target)
       extends AlliumCliError(s"allium $version: no checksum for $target")
 
   /** The archive does not match its pinned SHA-256. */
-  final case class ChecksumMismatch(url: String, expected: String, actual: String)
+  final case class ChecksumMismatch(url: String, expected: Sha256, actual: Sha256)
       extends AlliumCliError(s"allium: $url has SHA-256 $actual, expected $expected")
 
   /** The archive cannot be downloaded or unpacked. */

@@ -81,7 +81,7 @@ final class ObligationGate private (
     for {
       parsed <- specs.parsed
       reports <- cli
-        .check(root, layout.specsDir)
+        .check(root, root.resolve(layout.specsDir))
         .flatMap(AlliumJson.check)
         .left
         .map(e => new ObligationGateError(s"${layout.specsDir}: allium check: ${e.getMessage}", e))
@@ -132,13 +132,13 @@ object ObligationGate {
       files.flatMap(traverse(_) { spec =>
         val file = root.relativize(spec).toString
         val name = SpecName(spec.getFileName.toString.stripSuffix(".allium"))
-        cli.parse(root, file).left.map(cliError(file, "parse")).map(new Parsed(name, file, _))
+        cli.parse(root, spec).left.map(cliError(file, "parse")).map(new Parsed(name, file, _))
       })
 
     lazy val plans: Either[ObligationGateError, List[SpecPlan]] =
       parsed.flatMap(traverse(_) { s =>
         for {
-          plan <- cli.plan(root, s.file).flatMap(AlliumJson.plan).left.map(cliError(s.file, "plan"))
+          plan <- cli.plan(root, root.resolve(s.file)).flatMap(AlliumJson.plan).left.map(cliError(s.file, "plan"))
           outline <- AlliumJson.outline(s.parse).left.map(cliError(s.file, "parse"))
         } yield SpecPlan(s.name, AnnotationObligations.add(plan, outline))
       })

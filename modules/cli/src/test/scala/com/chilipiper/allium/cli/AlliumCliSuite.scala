@@ -44,7 +44,8 @@ class AlliumCliSuite extends munit.FunSuite {
         Set(Target.LinuxX64, Target.LinuxArm64, Target.MacX64, Target.MacArm64, Target.WindowsX64),
       )
     }
-    assertEquals(Release("3.6.1"), Some(Release.v3_6_1))
+    assertEquals(Release.find(Version("3.6.1")), Some(Release.v3_6_1))
+    assertEquals(Release.find(Version("0.0.0")), None)
   }
 
   /** A `.tar.gz` made by the system `tar` from `files`, as a release archive is. */
@@ -140,15 +141,17 @@ class AlliumCliSuite extends munit.FunSuite {
 
   test("a download with the wrong checksum is refused and leaves no binary") {
     val dir = Files.createTempDirectory("allium-cli")
-    val wrong = Release.latest.copy(checksums = Release.latest.checksums.map { case (t, _) => t -> ("0" * 64) })
+    val wrong = Release.latest.copy(checksums = Release.latest.checksums.map { case (t, _) => t -> Sha256("0" * 64) })
     val result = AlliumCli.download(wrong, dir)
     result match {
       case Left(e: AlliumCliError.ChecksumMismatch) =>
-        assertEquals(e.expected, "0" * 64)
+        assertEquals(e.expected, Sha256("0" * 64))
         assert(e.getMessage.contains("expected 0000"), e.getMessage)
       case other => fail(s"expected a checksum mismatch, got $other")
     }
-    assert(Files.notExists(dir.resolve(wrong.version)) || Files.list(dir.resolve(wrong.version)).count() == 0L)
+    assert(
+      Files.notExists(dir.resolve(wrong.version.value)) || Files.list(dir.resolve(wrong.version.value)).count() == 0L,
+    )
   }
 
   test("the pinned release downloads, runs, and reports through stdout even on a non-zero exit") {
@@ -159,6 +162,17 @@ class AlliumCliSuite extends munit.FunSuite {
     assert(broken.exists(_.contains("expected '}'")), broken)
     assert(AlliumCli.at(cli.binary).isRight)
     assert(AlliumCli.at(cli.binary.resolveSibling("missing")).left.exists(_.isInstanceOf[AlliumCliError.IoFailed]))
+  }
+
+  test("a spec path relative to the working directory or absolute gives the same report") {
+    val dir = Files.createTempDirectory("allium-paths")
+    val spec = dir.resolve("specs").resolve("a.allium")
+    Files.createDirectories(spec.getParent)
+    Files.writeString(spec, "-- allium: 3\nrule A {\n    when: X()\n    ensures: Done()\n}\n")
+    val relative = TestCli.cli.plan(dir, dir.relativize(spec))
+    assert(relative.exists(_.contains("rule-success.A")), relative)
+    assertEquals(TestCli.cli.plan(dir, spec), relative)
+    assert(TestCli.cli.check(dir, spec.getParent).exists(_.contains("a.allium")))
   }
 
   test("a run that prints nothing fails with its result") {

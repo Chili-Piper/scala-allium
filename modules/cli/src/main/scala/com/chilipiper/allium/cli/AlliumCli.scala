@@ -32,14 +32,25 @@ final class AlliumCli private (val binary: Path) {
       case NonFatal(e) => Left(AlliumCliError.IoFailed(s"cannot run $binary ${args.mkString(" ")}: $e", Some(e)))
     }
 
-  /** `allium check <path>`: one JSON object per spec file. */
-  def check(cwd: Path, path: String): Either[AlliumCliError, String] = run(cwd, "check", path).flatMap(_.json)
+  /** `allium check <path>`: one JSON object per spec file. `path` (a spec or a directory) is relative to `cwd`, or
+    * absolute.
+    */
+  def check(cwd: Path, path: Path): Either[AlliumCliError, String] = runOn(cwd, "check", path)
 
-  /** `allium plan <spec>`: the obligations of one spec. */
-  def plan(cwd: Path, spec: String): Either[AlliumCliError, String] = run(cwd, "plan", spec).flatMap(_.json)
+  /** `allium plan <spec>`: the obligations of one spec. `spec` is relative to `cwd`, or absolute. */
+  def plan(cwd: Path, spec: Path): Either[AlliumCliError, String] = runOn(cwd, "plan", spec)
 
-  /** `allium parse <spec>`: the AST of one spec. */
-  def parse(cwd: Path, spec: String): Either[AlliumCliError, String] = run(cwd, "parse", spec).flatMap(_.json)
+  /** `allium parse <spec>`: the AST of one spec. `spec` is relative to `cwd`, or absolute. */
+  def parse(cwd: Path, spec: Path): Either[AlliumCliError, String] = runOn(cwd, "parse", spec)
+
+  /** The CLI prints paths as it gets them: pass them relative to `cwd`, with this platform's separator. */
+  private def runOn(cwd: Path, command: String, path: Path): Either[AlliumCliError, String] =
+    (try {
+      val base = cwd.toAbsolutePath.normalize
+      Right(base.relativize(base.resolve(path).toAbsolutePath.normalize).toString)
+    } catch {
+      case NonFatal(e) => Left(AlliumCliError.IoFailed(s"$path is not under $cwd: $e", Some(e)))
+    }).flatMap(relative => run(cwd, command, if (relative.isEmpty) "." else relative)).flatMap(_.json)
 
   /** `allium parse` of a spec given as text (for tests on synthetic specs). */
   def parseText(text: String): Either[AlliumCliError, String] =
@@ -48,7 +59,7 @@ final class AlliumCli private (val binary: Path) {
       val file = dir.resolve("spec.allium")
       try {
         Files.writeString(file, text)
-        parse(dir, file.getFileName.toString)
+        parse(dir, file.getFileName)
       } finally {
         Files.deleteIfExists(file)
         Files.deleteIfExists(dir)
@@ -88,7 +99,7 @@ object AlliumCli {
     */
   def download(release: Release, cacheDir: Path): Either[AlliumCliError, AlliumCli] =
     Target.current.flatMap { target =>
-      val bin = cacheDir.resolve(release.version).resolve(target.binaryName)
+      val bin = cacheDir.resolve(release.version.value).resolve(target.binaryName)
       if (Files.isExecutable(bin))
         Right(new AlliumCli(bin))
       else
@@ -98,7 +109,7 @@ object AlliumCli {
         } yield new AlliumCli(bin)
     }
 
-  private def fetch(url: String, expectedSha256: String, target: Target, bin: Path): Either[AlliumCliError, Unit] =
+  private def fetch(url: String, expectedSha256: Sha256, target: Target, bin: Path): Either[AlliumCliError, Unit] =
     try {
       val archive = readAll(URI.create(url).toURL.openStream())
       val actual = sha256(archive)
@@ -194,7 +205,7 @@ object AlliumCli {
     try in.readAllBytes()
     finally in.close()
 
-  private[cli] def sha256(bytes: Array[Byte]): String =
-    MessageDigest.getInstance("SHA-256").digest(bytes).map("%02x".format(_)).mkString
+  private[cli] def sha256(bytes: Array[Byte]): Sha256 =
+    Sha256(MessageDigest.getInstance("SHA-256").digest(bytes).map("%02x".format(_)).mkString)
 
 }
