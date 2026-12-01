@@ -32,16 +32,18 @@ lazy val commonSettings = List(
   libraryDependencies += Dependencies.munit,
 )
 
-/** Allium data types: obligations, test plans, parse results, diagnostics, markers, problems. No dependencies. */
+/** Allium data types: obligations, test plans, parse results, diagnostics, locations, markers, problems, the layout,
+  * data file entries, CLI runs; `orThrow`. No dependencies.
+  */
 lazy val model = (project in file("modules/model"))
   .settings(commonSettings)
   .settings(
     name := "allium-model",
-    description := "Allium data types: obligations, test plans, parse results, diagnostics, markers, problems. No dependencies.",
+    description := "Allium data types: obligations, test plans, parse results, diagnostics, locations, markers, problems, the repository layout, data file entries, CLI runs; orThrow. No dependencies.",
   )
 
 /** Circe decoders for the JSON that the `allium` CLI prints (`check`, `plan`, `parse`) and for the data files. Tests
-  * use recorded CLI output; allium-gate checks it against the pinned CLI.
+  * use recorded CLI output; the integration module checks it against the pinned CLI.
   */
 lazy val circe = (project in file("modules/circe"))
   .dependsOn(model)
@@ -58,7 +60,7 @@ lazy val cli = (project in file("modules/cli"))
   .settings(commonSettings)
   .settings(
     name := "allium-cli",
-    description := "Downloads a pinned, checksum-verified allium CLI release and runs it.",
+    description := "Downloads a pinned, checksum-verified allium CLI release and runs it; AlliumRunner, the seam the gate calls.",
   )
 
 /** Reconciles `allium plan` obligations with the tests that cover them. Pure, no I/O. */
@@ -76,10 +78,10 @@ lazy val gate = (project in file("modules/gate"))
   .settings(commonSettings)
   .settings(
     name := "allium-gate",
-    description := "The Allium coverage gate: plans and parses every spec, reads the data files, reconciles; allium check and lint.",
+    description := "The Allium coverage gate: plans and parses every spec, reads the data files, reconciles; allium check and the lint checks.",
   )
 
-/** Reads `@obligation:<id>` markers from Gherkin feature files. */
+/** Reads `@obligation:<id>` markers from Gherkin feature files; owns the features directory. */
 lazy val gherkin = (project in file("modules/gherkin"))
   .dependsOn(model)
   .settings(commonSettings)
@@ -111,7 +113,8 @@ lazy val munitModule = (project in file("modules/munit"))
     libraryDependencies += Dependencies.munitCompile % Provided,
   )
 
-/** ScalaCheck helpers: stateful properties that check an Allium `invariant` after every step. */
+/** ScalaCheck helpers: stateful properties that check an Allium `invariant` after every step. ScalaCheck is `Provided`.
+  */
 lazy val scalacheckModule = (project in file("modules/scalacheck"))
   .dependsOn(model)
   .settings(commonSettings)
