@@ -28,12 +28,12 @@ class LayoutSuite extends munit.FunSuite {
       Some(DiagnosticCode("x.y")),
       Severity.Error,
       "boom",
-      Position.At(Location(Paths.get("a", "b.allium"), 3, 1)),
+      Position.At(SourceLocation.File(Paths.get("a", "b.allium"), Some(3), Some(1))),
     )
-    assertEquals(Problem.SpecDiagnostic(at).show, "a/b.allium:3: x.y: boom")
+    assertEquals(Problem.SpecDiagnostic(at).show, "a/b.allium:3:1: x.y: boom")
     assertEquals(
       Problem.summary(List(Problem.SpecDiagnostic(d), Problem.SpecDiagnostic(at))),
-      "boom\na/b.allium:3: x.y: boom",
+      "boom\na/b.allium:3:1: x.y: boom",
     )
   }
 

@@ -23,7 +23,7 @@ object Problem {
   final case class SpecDiagnostic(diagnostic: Diagnostic) extends Problem {
     def location: Option[SourceLocation] =
       diagnostic.position match {
-        case Position.At(l) => Some(SourceLocation.File(l.file, Some(l.line)))
+        case Position.At(l) => Some(l)
         case Position.In(_) => None
       }
     def message: String = diagnostic.show

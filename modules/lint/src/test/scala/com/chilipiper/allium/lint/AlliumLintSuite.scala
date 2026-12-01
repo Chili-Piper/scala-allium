@@ -59,7 +59,7 @@ class AlliumLintSuite extends munit.FunSuite {
         code.map(DiagnosticCode(_)),
         severity,
         "m",
-        Position.At(Location(Paths.get("specs", "a.allium"), 1, 1)),
+        Position.At(SourceLocation.File(Paths.get("specs", "a.allium"), Some(1), Some(1))),
       )
     val reports = List(
       CheckReport(
@@ -73,7 +73,7 @@ class AlliumLintSuite extends munit.FunSuite {
       ),
     )
     assertEquals(AlliumLint.failing(reports).size, 3)
-    assertEquals(AlliumLint.failing(reports).head.show, "specs/a.allium:1: m")
+    assertEquals(AlliumLint.failing(reports).head.show, "specs/a.allium:1:1: m")
     assertEquals(AlliumLint.failing(reports, fatalCodes = Set.empty).size, 1)
   }
 

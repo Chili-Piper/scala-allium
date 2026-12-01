@@ -92,7 +92,7 @@ class AlliumJsonSuite extends munit.FunSuite {
     assert(
       b.diagnostics.exists(d =>
         d.isError && (d.position match {
-          case Position.At(l) => l.line == 2 && l.file == Paths.get("specs", "b.allium")
+          case Position.At(l) => l.line.contains(2) && l.path == Paths.get("specs", "b.allium")
           case Position.In(_) => false
         }),
       ),

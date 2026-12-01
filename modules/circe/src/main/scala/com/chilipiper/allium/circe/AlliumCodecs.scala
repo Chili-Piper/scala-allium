@@ -22,14 +22,14 @@ object AlliumCodecs {
   implicit val severityDecoder: Decoder[Severity] = Decoder.decodeString.map(Severity.parse)
 
   /** `{"file": …, "line": …, "col": …}`: `allium check` and `allium plan` always print all three. */
-  implicit val locationDecoder: Decoder[Location] =
+  implicit val locationDecoder: Decoder[SourceLocation.File] =
     (c: HCursor) =>
       for {
         file <- c.get[String]("file")
         path <- Try(Paths.get(file)).toEither.left.map(e => DecodingFailure(s"not a path: $file: $e", c.history))
         line <- c.get[Int]("line")
         column <- c.get[Int]("col")
-      } yield Location(path, line, column)
+      } yield SourceLocation.File(path, Some(line), Some(column))
 
   /** `location` from `allium check` and `allium plan`, `span` from `allium parse`. */
   implicit val diagnosticDecoder: Decoder[Diagnostic] =
@@ -38,7 +38,7 @@ object AlliumCodecs {
         code <- c.get[Option[String]]("code").map(_.map(DiagnosticCode(_)))
         severity <- c.get[Severity]("severity")
         message <- c.get[String]("message")
-        location <- c.get[Option[Location]]("location")
+        location <- c.get[Option[SourceLocation.File]]("location")
         span <- c.get[Option[Span]]("span")
         position <- location
           .map(Position.At(_))

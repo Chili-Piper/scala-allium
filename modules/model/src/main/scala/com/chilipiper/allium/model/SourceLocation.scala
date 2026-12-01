@@ -10,9 +10,11 @@ sealed trait SourceLocation extends Product with Serializable {
 
 object SourceLocation {
 
-  /** A file, relative to the repository root, and its 1-based line when known. Shown with `/` on every platform. */
-  final case class File(path: Path, line: Option[Int] = None) extends SourceLocation {
-    def show: String = SourceLocation.show(path) + line.fold("")(l => s":$l")
+  /** A file, relative to the repository root, and its 1-based line and column when known. Shown with `/` on every
+    * platform, as `path:line:column`.
+    */
+  final case class File(path: Path, line: Option[Int] = None, column: Option[Int] = None) extends SourceLocation {
+    def show: String = SourceLocation.show(path) + line.fold("")(l => s":$l" + column.fold("")(c => s":$c"))
   }
 
   /** A test of a suite (munit, ScalaTest). */

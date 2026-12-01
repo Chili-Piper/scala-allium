@@ -111,7 +111,7 @@ class GherkinSuite extends munit.FunSuite {
         |Feature: a second feature in the same file
         |""")
     f.problems match {
-      case List(Problem.FeatureParseError(SourceLocation.File(path, Some(6)), message)) =>
+      case List(Problem.FeatureParseError(SourceLocation.File(path, Some(6), _), message)) =>
         assertEquals(path, Paths.get("features", "001-x", "y.feature"))
         assert(message.contains("Feature"), message)
       case other => fail(s"expected one parse error on line 6, got $other")

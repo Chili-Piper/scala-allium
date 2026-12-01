@@ -134,7 +134,11 @@ class ObligationGateSuite extends munit.FunSuite {
     assert(
       result.problems.exists {
         case p @ Problem.SpecDiagnostic(d) =>
-          p.location.contains(SourceLocation.File(Paths.get("specs", "002-broken.allium"), Some(3))) && d.isError
+          p.location.exists {
+            case SourceLocation.File(path, line, _) =>
+              path == Paths.get("specs", "002-broken.allium") && line.contains(3)
+            case _ => false
+          } && d.isError
         case _ => false
       },
       result.summary,

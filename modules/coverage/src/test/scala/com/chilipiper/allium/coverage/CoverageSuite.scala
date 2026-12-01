@@ -167,11 +167,18 @@ class CoverageSuite extends munit.FunSuite {
       TestPlan(
         None,
         List(ob("x.R", "R"), ob("x.R", "R")),
-        List(Diagnostic(None, Severity.Error, "boom", Position.At(Location(Paths.get("specs", "003-c.allium"), 4, 1)))),
+        List(
+          Diagnostic(
+            None,
+            Severity.Error,
+            "boom",
+            Position.At(SourceLocation.File(Paths.get("specs", "003-c.allium"), Some(4), Some(1))),
+          ),
+        ),
       ),
     )
     val r = run(tags = allTagged, plans = List(a, b, broken))
-    assert(shown(r).contains("specs/003-c.allium:4: boom"), shown(r))
+    assert(shown(r).contains("specs/003-c.allium:4:1: boom"), shown(r))
     assert(shown(r).contains("specs/003-c.allium: duplicate obligation id x.R"), shown(r))
     assertEquals(kinds(r).filterNot(_ == "MissingObligation"), List("DuplicateObligation", "SpecDiagnostic"))
   }
