@@ -1,6 +1,6 @@
 package com.chilipiper.allium.circe
 
-import com.chilipiper.allium.cli.TestCli
+import com.chilipiper.allium.cli.{AlliumCli, ParseOutput, PlanOutput, TestCli}
 import com.chilipiper.allium.model._
 import com.chilipiper.allium.model.syntax._
 
@@ -54,7 +54,7 @@ class AlliumJsonSuite extends munit.FunSuite {
       |""".stripMargin
 
   private def outline(text: String): Outline =
-    TestCli.cli.parseText(text).flatMap(AlliumJson.outline).orThrow
+    TestCli.parseText(text).flatMap(AlliumJson.parse).orThrow
 
   test("`allium parse` decodes to an outline with kinds, names, spans and annotations") {
     val o = outline(spec)
@@ -109,28 +109,53 @@ class AlliumJsonSuite extends munit.FunSuite {
     Files.createDirectory(dir.resolve("specs"))
     Files.writeString(dir.resolve("specs/a.allium"), spec)
     Files.writeString(dir.resolve("specs/b.allium"), "rule B {\n")
-    val reports = TestCli.cli.check(dir, Paths.get("specs")).flatMap(AlliumJson.check).orThrow
+    val reports = TestCli.cli
+      .check(dir, List(Paths.get("specs", "a.allium"), Paths.get("specs", "b.allium")))
+      .flatMap(AlliumJson.check)
+      .orThrow
     assertEquals(reports.flatMap(_.specFile).toSet, Set("specs/a.allium", "specs/b.allium"))
     val b = reports.find(_.specFile.contains("specs/b.allium")).get
     assert(b.diagnostics.exists(d => d.isError && d.location.flatMap(_.line).contains(2)), b)
   }
 
+  private def planOf(stdout: String): PlanOutput = PlanOutput(
+    AlliumCli.Result(List("plan", "x.allium"), 1, stdout, "boom"),
+  )
+
   test("a plan without obligations or with a malformed obligation is an error") {
-    assert(AlliumJson.plan("""{"diagnostics": []}""").isLeft)
-    assert(AlliumJson.plan("""{"obligations": [{"id": "x"}]}""").isLeft)
-    assert(AlliumJson.single("{} {}").isLeft)
+    assert(AlliumJson.plan(planOf("""{"diagnostics": []}""")).isLeft)
+    assert(AlliumJson.plan(planOf("""{"obligations": [{"id": "x"}]}""")).isLeft)
+    assert(AlliumJson.plan(planOf("{} {}")).isLeft)
     assertEquals(
       AlliumJson.plan(
-        """{"obligations": [{"id": "a.B", "category": "c", "source_construct": "B", "description": "d"}]}""",
+        planOf("""{"obligations": [{"id": "a.B", "category": "c", "source_construct": "B", "description": "d"}]}"""),
       ),
       Right(Plan(List(Obligation(ObligationId("a.B"), "c", ConstructName("B"), "d", None)), Nil)),
     )
   }
 
-  test("an error keeps the parsing or decoding failure as its cause") {
-    assert(AlliumJson.plan("{").left.exists(_.getCause.isInstanceOf[org.typelevel.jawn.ParseException]))
-    assert(AlliumJson.plan("""{"diagnostics": []}""").left.exists(_.getCause.isInstanceOf[io.circe.DecodingFailure]))
-    assertEquals(AlliumJson.single("{} {}").left.map(_.getMessage), Left("expected one JSON value, got 2"))
+  test("an error keeps the run, and the parsing or decoding failure as its cause") {
+    AlliumJson.plan(planOf("{")) match {
+      case Left(e: AlliumJsonError.BadCliOutput) =>
+        assertEquals(e.result.exitCode, 1)
+        assert(e.getMessage.startsWith("allium plan x.allium (exit 1): "), e.getMessage)
+        assert(e.getMessage.endsWith("\nboom"), e.getMessage)
+        assert(e.getCause.isInstanceOf[org.typelevel.jawn.ParseException])
+      case other => fail(s"expected a bad CLI output, got $other")
+    }
+    assert(
+      AlliumJson.plan(planOf("""{"diagnostics": []}""")).left.exists(_.getCause.isInstanceOf[io.circe.DecodingFailure]),
+    )
+    assert(AlliumJson.plan(planOf("{} {}")).left.exists(_.getMessage.contains("expected one JSON value, got 2")))
+  }
+
+  test("the output of another command does not decode as a parse") {
+    val plan = TestCli.parseText("-- allium: 3\nrule A {\n    when: X()\n    ensures: Done()\n}\n").orThrow
+    val dir = Files.createTempDirectory("allium-wrong")
+    Files.writeString(dir.resolve("x.allium"), "-- allium: 3\nrule A {\n    when: X()\n    ensures: Done()\n}\n")
+    val planOutput = TestCli.cli.plan(dir, Paths.get("x.allium")).orThrow
+    assert(AlliumJson.parse(plan).isRight)
+    assert(AlliumJson.parse(ParseOutput(planOutput.result)).isLeft)
   }
 
 }

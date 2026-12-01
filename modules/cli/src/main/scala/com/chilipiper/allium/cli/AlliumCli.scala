@@ -1,11 +1,16 @@
 package com.chilipiper.allium.cli
 
-import java.io.{ByteArrayInputStream, ByteArrayOutputStream, InputStream}
+import java.io.{ByteArrayInputStream, ByteArrayOutputStream}
 import java.net.URI
+import java.net.http.HttpClient.Redirect
+import java.net.http.HttpResponse.BodyHandlers
+import java.net.http.{HttpClient, HttpRequest, HttpTimeoutException}
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.attribute.{PosixFileAttributeView, PosixFilePermission}
 import java.nio.file.{Files, Path, StandardCopyOption}
 import java.security.MessageDigest
+import java.time.Duration
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
@@ -13,66 +18,85 @@ import scala.util.control.NonFatal
 /** A runnable `allium` CLI binary.
   *
   * Get one with `AlliumCli.download` (pinned release, checksum-verified) or `AlliumCli.at` (an existing binary).
+  *
+  * @param timeout
+  *   how long one CLI run may take before it is killed
   */
-final class AlliumCli private (val binary: Path) {
+final class AlliumCli private (val binary: Path, val timeout: Duration) {
 
-  /** Runs `allium <args>` in `cwd`. A non-zero exit is not an error: see `AlliumCli.Result.json`. */
-  def run(cwd: Path, args: String*): Either[AlliumCliError, AlliumCli.Result] =
+  /** Runs `allium <args>` in `root`. A non-zero exit is not an error: see `AlliumCli.Result.json`. */
+  def run(root: Path, args: String*): Either[AlliumCliError, AlliumCli.Result] =
     try {
-      val process = new ProcessBuilder((binary.toString +: args).asJava).directory(cwd.toFile).start()
+      val process = new ProcessBuilder((binary.toString +: args).asJava).directory(root.toFile).start()
       process.getOutputStream.close()
+      val stdout = new ByteArrayOutputStream
       val stderr = new ByteArrayOutputStream
-      val errReader = new Thread(() => { process.getErrorStream.transferTo(stderr); () })
-      errReader.start()
-      val stdout = new String(process.getInputStream.readAllBytes(), UTF_8)
-      val code = process.waitFor()
-      errReader.join()
-      Right(AlliumCli.Result(args.toList, code, stdout, new String(stderr.toByteArray, UTF_8)))
+      val readers = List(process.getInputStream -> stdout, process.getErrorStream -> stderr).map { case (in, out) =>
+        val t = new Thread(() => { in.transferTo(out); () })
+        t.setDaemon(true)
+        t.start()
+        t
+      }
+      if (!process.waitFor(timeout.toMillis, TimeUnit.MILLISECONDS)) {
+        process.destroyForcibly()
+        Left(AlliumCliError.TimedOut(args.toList, timeout))
+      } else {
+        readers.foreach(_.join())
+        Right(
+          AlliumCli.Result(
+            args.toList,
+            process.exitValue(),
+            new String(stdout.toByteArray, UTF_8),
+            new String(stderr.toByteArray, UTF_8),
+          ),
+        )
+      }
     } catch {
       case NonFatal(e) => Left(AlliumCliError.IoFailed(s"cannot run $binary ${args.mkString(" ")}: $e", Some(e)))
     }
 
-  /** `allium check <path>`: one JSON object per spec file. `path` (a spec or a directory) is relative to `cwd`, or
-    * absolute.
-    */
-  def check(cwd: Path, path: Path): Either[AlliumCliError, String] = runOn(cwd, "check", path)
+  /** `allium check <specs>`: one JSON object per spec file. The paths are relative to `root`, or absolute under it. */
+  def check(root: Path, specs: List[Path]): Either[AlliumCliError, CheckOutput] =
+    specs
+      .foldRight[Either[AlliumCliError, List[String]]](Right(Nil))((p, acc) =>
+        for {
+          r <- relative(root, p)
+          rest <- acc
+        } yield r :: rest,
+      )
+      .flatMap(paths => run(root, "check" :: paths: _*))
+      .flatMap(r => r.json.map(_ => CheckOutput(r)))
 
-  /** `allium plan <spec>`: the obligations of one spec. `spec` is relative to `cwd`, or absolute. */
-  def plan(cwd: Path, spec: Path): Either[AlliumCliError, String] = runOn(cwd, "plan", spec)
+  /** `allium plan <spec>`: the obligations of one spec. `spec` is relative to `root`, or absolute under it. */
+  def plan(root: Path, spec: Path): Either[AlliumCliError, PlanOutput] =
+    relative(root, spec).flatMap(run(root, "plan", _)).flatMap(r => r.json.map(_ => PlanOutput(r)))
 
-  /** `allium parse <spec>`: the AST of one spec. `spec` is relative to `cwd`, or absolute. */
-  def parse(cwd: Path, spec: Path): Either[AlliumCliError, String] = runOn(cwd, "parse", spec)
+  /** `allium parse <spec>`: the AST of one spec. `spec` is relative to `root`, or absolute under it. */
+  def parse(root: Path, spec: Path): Either[AlliumCliError, ParseOutput] =
+    relative(root, spec).flatMap(run(root, "parse", _)).flatMap(r => r.json.map(_ => ParseOutput(r)))
 
-  /** The CLI prints paths as it gets them: pass them relative to `cwd`, with this platform's separator. */
-  private def runOn(cwd: Path, command: String, path: Path): Either[AlliumCliError, String] =
-    (try {
-      val base = cwd.toAbsolutePath.normalize
-      Right(base.relativize(base.resolve(path).toAbsolutePath.normalize).toString)
-    } catch {
-      case NonFatal(e) => Left(AlliumCliError.IoFailed(s"$path is not under $cwd: $e", Some(e)))
-    }).flatMap(relative => run(cwd, command, if (relative.isEmpty) "." else relative)).flatMap(_.json)
-
-  /** `allium parse` of a spec given as text (for tests on synthetic specs). */
-  def parseText(text: String): Either[AlliumCliError, String] =
+  /** The CLI prints paths as it gets them: pass them relative to `root`, with this platform's separator. */
+  private def relative(root: Path, path: Path): Either[AlliumCliError, String] =
     try {
-      val dir = Files.createTempDirectory("allium")
-      val file = dir.resolve("spec.allium")
-      try {
-        Files.writeString(file, text)
-        parse(dir, file.getFileName)
-      } finally {
-        Files.deleteIfExists(file)
-        Files.deleteIfExists(dir)
-        ()
-      }
+      val base = root.toAbsolutePath.normalize
+      val target = base.resolve(path).toAbsolutePath.normalize
+      if (!target.startsWith(base)) Left(AlliumCliError.OutsideRoot(path, root))
+      else Right(Option(base.relativize(target).toString).filter(_.nonEmpty).getOrElse("."))
     } catch {
-      case NonFatal(e) => Left(AlliumCliError.IoFailed(s"cannot write a temporary spec: $e", Some(e)))
+      case NonFatal(_) => Left(AlliumCliError.OutsideRoot(path, root))
     }
 
   override def toString: String = s"AlliumCli($binary)"
 }
 
 object AlliumCli {
+
+  /** How long one CLI run may take by default. */
+  val DefaultTimeout: Duration = Duration.ofMinutes(2)
+
+  /** How long the download may take by default, and how long to wait for a connection. */
+  val DefaultDownloadTimeout: Duration = Duration.ofMinutes(5)
+  private val ConnectTimeout: Duration = Duration.ofSeconds(30)
 
   /** The output of one CLI run. */
   final case class Result(args: List[String], exitCode: Int, stdout: String, stderr: String) {
@@ -88,37 +112,57 @@ object AlliumCli {
   }
 
   /** An existing binary, for example one on the `PATH` or built locally. */
-  def at(binary: Path): Either[AlliumCliError, AlliumCli] =
+  def at(binary: Path, timeout: Duration = DefaultTimeout): Either[AlliumCliError, AlliumCli] =
     if (Files.isExecutable(binary))
-      Right(new AlliumCli(binary))
+      Right(new AlliumCli(binary, timeout))
     else
       Left(AlliumCliError.IoFailed(s"$binary is not an executable file", None))
 
   /** The binary of `release` for this machine, downloaded into `cacheDir/<version>/` on first use. The archive must
-    * match the pinned SHA-256; the binary is not downloaded again while it is in the cache.
+    * match the pinned SHA-256; the binary is not downloaded again while it is in the cache. The cached binary is not
+    * hashed again: the pins cover the archives, not the binaries, and whoever can write the cache can also replace a
+    * stored hash.
     */
-  def download(release: Release, cacheDir: Path): Either[AlliumCliError, AlliumCli] =
+  def download(
+      release: Release,
+      cacheDir: Path,
+      timeout: Duration = DefaultTimeout,
+      downloadTimeout: Duration = DefaultDownloadTimeout,
+  ): Either[AlliumCliError, AlliumCli] =
     Target.current.flatMap { target =>
       val bin = cacheDir.resolve(release.version.value).resolve(target.binaryName)
-      if (Files.isExecutable(bin))
-        Right(new AlliumCli(bin))
+      if (Files.isRegularFile(bin) && Files.isExecutable(bin))
+        Right(new AlliumCli(bin, timeout))
       else
         for {
           expected <- release.checksums.get(target).toRight(AlliumCliError.NoChecksum(release.version, target))
-          _ <- fetch(release.url(target), expected, target, bin)
-        } yield new AlliumCli(bin)
+          _ <- fetch(release.url(target), expected, target, bin, downloadTimeout)
+        } yield new AlliumCli(bin, timeout)
     }
 
-  private def fetch(url: String, expectedSha256: Sha256, target: Target, bin: Path): Either[AlliumCliError, Unit] =
+  private def fetch(
+      url: URI,
+      expected: Sha256,
+      target: Target,
+      bin: Path,
+      timeout: Duration,
+  ): Either[AlliumCliError, Unit] =
     try {
-      val archive = readAll(URI.create(url).toURL.openStream())
-      val actual = sha256(archive)
-      if (actual != expectedSha256)
-        Left(AlliumCliError.ChecksumMismatch(url, expectedSha256, actual))
-      else
-        install(archive, target, bin).left.map(AlliumCliError.DownloadFailed(url, _, None))
+      val client = HttpClient.newBuilder().connectTimeout(ConnectTimeout).followRedirects(Redirect.NORMAL).build()
+      val response =
+        client.send(HttpRequest.newBuilder(url).timeout(timeout).GET().build(), BodyHandlers.ofByteArray())
+      if (response.statusCode != 200)
+        Left(AlliumCliError.DownloadFailed(url, s"HTTP ${response.statusCode}", None))
+      else {
+        val actual = Sha256.of(MessageDigest.getInstance("SHA-256").digest(response.body))
+        if (actual != expected)
+          Left(AlliumCliError.ChecksumMismatch(url, expected, actual))
+        else
+          install(response.body, target, bin).left.map(AlliumCliError.DownloadFailed(url, _, None))
+      }
     } catch {
-      case NonFatal(e) => Left(AlliumCliError.DownloadFailed(url, s"cannot download: $e", Some(e)))
+      case _: HttpTimeoutException => Left(AlliumCliError.DownloadTimedOut(url, timeout))
+      case NonFatal(e)             => Left(AlliumCliError.DownloadFailed(url, s"cannot download: $e", Some(e)))
     }
 
   /** Unpacks the binary of a release archive of `target` to `bin`. */
@@ -129,13 +173,24 @@ object AlliumCli {
       val unpacked =
         if (target.archiveExtension == ".zip") unzip(archive, target.binaryName, work)
         else untar(archive, target.binaryName, work)
-      unpacked.map { extracted =>
+      unpacked.flatMap { extracted =>
         makeExecutable(extracted)
-        Files.move(extracted, bin, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        ()
+        place(extracted, bin)
       }
     } finally deleteTree(work)
   }
+
+  /** Moves `extracted` to `bin`. When another JVM installed `bin` first (on Windows a binary in use cannot be
+    * replaced), its binary is used.
+    */
+  private[cli] def place(extracted: Path, bin: Path): Either[String, Unit] =
+    try {
+      Files.move(extracted, bin, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+      Right(())
+    } catch {
+      case NonFatal(_) if Files.isRegularFile(bin) && Files.isExecutable(bin) => Right(())
+      case NonFatal(e)                                                        => Left(s"cannot install $bin: $e")
+    }
 
   /** Unpacks a `.tar.gz` into `work` with the system `tar`. */
   private def untar(archive: Array[Byte], name: String, work: Path): Either[String, Path] = {
@@ -200,12 +255,5 @@ object AlliumCli {
     try paths.iterator.asScala.toList.reverse.foreach(Files.deleteIfExists(_))
     finally paths.close()
   }
-
-  private def readAll(in: InputStream): Array[Byte] =
-    try in.readAllBytes()
-    finally in.close()
-
-  private[cli] def sha256(bytes: Array[Byte]): Sha256 =
-    Sha256(MessageDigest.getInstance("SHA-256").digest(bytes).map("%02x".format(_)).mkString)
 
 }

@@ -11,7 +11,7 @@ import java.nio.file.Paths
 class AlliumLintSuite extends munit.FunSuite {
 
   private def ast(text: String): Json =
-    TestCli.cli.parseText(text).flatMap(AlliumJson.single).orThrow
+    TestCli.parseText(text).flatMap(AlliumJson.ast).orThrow
 
   test("an `alias/config.param` must name a parameter of the aliased spec's config block") {
     val a = ast("-- allium: 3\nconfig {\n    issuer: String\n}\n")

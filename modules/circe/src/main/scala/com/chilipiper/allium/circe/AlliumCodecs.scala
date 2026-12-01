@@ -134,14 +134,13 @@ object AlliumCodecs {
         case None => Left(io.circe.DecodingFailure("expected a declaration object", c.history))
       }
 
-  /** `allium parse <spec>`. */
+  /** `allium parse <spec>`: `module` is required, so the output of another command does not decode. */
   implicit val outlineDecoder: Decoder[Outline] =
     (c: HCursor) =>
       for {
         declarations <- c
           .downField("module")
-          .get[Option[List[Declaration]]]("declarations")(Decoder.decodeOption(Decoder.decodeList(declarationDecoder)))
-          .map(_.getOrElse(Nil))
+          .get[List[Declaration]]("declarations")(Decoder.decodeList(declarationDecoder))
         ds <- diagnostics(c)
       } yield Outline(declarations, ds)
 

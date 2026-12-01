@@ -39,7 +39,7 @@ lazy val model = (project in file("modules/model"))
 
 /** Circe decoders for the JSON that the `allium` CLI prints (`check`, `plan`, `parse`) and for the data files. */
 lazy val circe = (project in file("modules/circe"))
-  .dependsOn(model, cli % "test->test")
+  .dependsOn(model, cli % "compile->compile;test->test")
   .settings(commonSettings)
   .settings(
     name := "allium-circe",

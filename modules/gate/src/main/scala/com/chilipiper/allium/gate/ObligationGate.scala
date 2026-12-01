@@ -1,7 +1,7 @@
 package com.chilipiper.allium.gate
 
 import com.chilipiper.allium.circe.{AlliumJson, AlliumJsonError}
-import com.chilipiper.allium.cli.AlliumCli
+import com.chilipiper.allium.cli.{AlliumCli, ParseOutput}
 import com.chilipiper.allium.coverage._
 import com.chilipiper.allium.lint.AlliumLint
 import com.chilipiper.allium.model._
@@ -70,7 +70,7 @@ final case class ObligationGate(
     for {
       parsed <- specs.parsed
       reports <- cli
-        .check(root, layout.specsDir)
+        .check(root, parsed.map(_.file))
         .flatMap(AlliumJson.check)
         .left
         .map(e => new ObligationGateError(s"${SourceLocation.show(layout.specsDir)}: allium check: ${e.getMessage}", e))
@@ -97,8 +97,8 @@ final case class ObligationGate(
 object ObligationGate {
 
   /** One spec and its `allium parse` output. */
-  private final class Parsed(val name: SpecName, val file: Path, val parse: String) {
-    lazy val ast: Either[ObligationGateError, Json] = AlliumJson.single(parse).left.map(cliError(file, "parse"))
+  private final class Parsed(val name: SpecName, val file: Path, val parse: ParseOutput) {
+    lazy val ast: Either[ObligationGateError, Json] = AlliumJson.ast(parse).left.map(cliError(file, "parse"))
   }
 
   /** The CLI output for the specs of `specsDir`, computed once (lazy vals are thread-safe). */
@@ -115,7 +115,7 @@ object ObligationGate {
       parsed.flatMap(traverse(_) { s =>
         for {
           plan <- cli.plan(root, s.file).flatMap(AlliumJson.plan).left.map(cliError(s.file, "plan"))
-          outline <- AlliumJson.outline(s.parse).left.map(cliError(s.file, "parse"))
+          outline <- AlliumJson.parse(s.parse).left.map(cliError(s.file, "parse"))
         } yield SpecPlan(s.name, AnnotationObligations.add(plan, outline))
       })
 

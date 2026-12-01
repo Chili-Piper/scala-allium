@@ -1,8 +1,10 @@
 package com.chilipiper.allium.cli
 
 import java.io.ByteArrayOutputStream
+import java.net.URI
 import java.nio.charset.StandardCharsets.{US_ASCII, UTF_8}
 import java.nio.file.Files
+import java.time.Duration
 import java.util.zip.{ZipEntry, ZipOutputStream}
 import scala.jdk.CollectionConverters._
 
@@ -23,15 +25,15 @@ class AlliumCliSuite extends munit.FunSuite {
     val r = Release.v3_7_2
     assertEquals(
       r.url(Target.WindowsX64),
-      "https://github.com/juxt/allium-tools/releases/download/v3.7.2/allium-x86_64-pc-windows-msvc.zip",
+      URI.create("https://github.com/juxt/allium-tools/releases/download/v3.7.2/allium-x86_64-pc-windows-msvc.zip"),
     )
     assertEquals(
       r.url(Target.LinuxX64),
-      "https://github.com/juxt/allium-tools/releases/download/v3.7.2/allium-x86_64-unknown-linux-gnu.tar.gz",
+      URI.create("https://github.com/juxt/allium-tools/releases/download/v3.7.2/allium-x86_64-unknown-linux-gnu.tar.gz"),
     )
     assertEquals(
       r.url(Target.MacArm64),
-      "https://github.com/juxt/allium-tools/releases/download/v3.7.2/allium-aarch64-apple-darwin.tar.gz",
+      URI.create("https://github.com/juxt/allium-tools/releases/download/v3.7.2/allium-aarch64-apple-darwin.tar.gz"),
     )
     assertEquals(Target.WindowsX64.binaryName, "allium.exe")
     assertEquals(Target.LinuxArm64.binaryName, "allium")
@@ -141,11 +143,12 @@ class AlliumCliSuite extends munit.FunSuite {
 
   test("a download with the wrong checksum is refused and leaves no binary") {
     val dir = Files.createTempDirectory("allium-cli")
-    val wrong = Release.latest.copy(checksums = Release.latest.checksums.map { case (t, _) => t -> Sha256("0" * 64) })
+    val zeros = Sha256.parse("0" * 64).fold(fail(_), identity)
+    val wrong = Release.latest.copy(checksums = Release.latest.checksums.map { case (t, _) => t -> zeros })
     val result = AlliumCli.download(wrong, dir)
     result match {
       case Left(e: AlliumCliError.ChecksumMismatch) =>
-        assertEquals(e.expected, Sha256("0" * 64))
+        assertEquals(e.expected, zeros)
         assert(e.getMessage.contains("expected 0000"), e.getMessage)
       case other => fail(s"expected a checksum mismatch, got $other")
     }
@@ -156,10 +159,10 @@ class AlliumCliSuite extends munit.FunSuite {
 
   test("the pinned release downloads, runs, and reports through stdout even on a non-zero exit") {
     val cli = TestCli.cli
-    val ok = cli.parseText("-- allium: 3\nrule A {\n    when: X()\n    ensures: Done()\n}\n")
-    assert(ok.exists(_.contains("\"declarations\"")), ok)
-    val broken = cli.parseText("rule A {\n")
-    assert(broken.exists(_.contains("expected '}'")), broken)
+    val ok = TestCli.parseText("-- allium: 3\nrule A {\n    when: X()\n    ensures: Done()\n}\n")
+    assert(ok.exists(_.result.stdout.contains("\"declarations\"")), ok)
+    val broken = TestCli.parseText("rule A {\n")
+    assert(broken.exists(o => o.result.stdout.contains("expected '}'") && o.result.exitCode != 0), broken)
     assert(AlliumCli.at(cli.binary).isRight)
     assert(AlliumCli.at(cli.binary.resolveSibling("missing")).left.exists(_.isInstanceOf[AlliumCliError.IoFailed]))
   }
@@ -170,9 +173,55 @@ class AlliumCliSuite extends munit.FunSuite {
     Files.createDirectories(spec.getParent)
     Files.writeString(spec, "-- allium: 3\nrule A {\n    when: X()\n    ensures: Done()\n}\n")
     val relative = TestCli.cli.plan(dir, dir.relativize(spec))
-    assert(relative.exists(_.contains("rule-success.A")), relative)
-    assertEquals(TestCli.cli.plan(dir, spec), relative)
-    assert(TestCli.cli.check(dir, spec.getParent).exists(_.contains("a.allium")))
+    assert(relative.exists(_.result.stdout.contains("rule-success.A")), relative)
+    assertEquals(TestCli.cli.plan(dir, spec).map(_.result.stdout), relative.map(_.result.stdout))
+    assert(TestCli.cli.check(dir, List(spec)).exists(_.result.stdout.contains("a.allium")))
+    val outside = Files.createTempFile("outside", ".allium")
+    assertEquals(TestCli.cli.plan(dir, outside), Left(AlliumCliError.OutsideRoot(outside, dir)))
+  }
+
+  test("a SHA-256 is 64 hex characters, in any case") {
+    val upper = Sha256.parse("F299548D8401A761EA5059ABD202D1918DA4C4EC445DC6C62DB287755BF961DA")
+    assertEquals(upper, Right(Release.v3_7_2.checksums(Target.LinuxX64)))
+    assert(Sha256.parse("abc").isLeft)
+    assert(Sha256.parse("g" * 64).isLeft)
+  }
+
+  test("every target is known") {
+    assertEquals(
+      Target.all.map(t =>
+        Target.of(
+          if (t.value.contains("linux")) "Linux" else if (t.value.contains("darwin")) "Mac OS X" else "Windows 11",
+          if (t.value.startsWith("x86_64")) "amd64" else "aarch64",
+        ),
+      ),
+      Target.all.map(Right(_)),
+    )
+  }
+
+  test("a CLI run that takes too long is killed") {
+    assume(!sys.props("os.name").toLowerCase.contains("windows"), "the fake CLI is a shell script")
+    val dir = Files.createTempDirectory("allium-slow")
+    val script = dir.resolve("allium")
+    Files.writeString(script, "#!/bin/sh\nsleep 30\n")
+    assert(script.toFile.setExecutable(true))
+    val cli = AlliumCli.at(script, Duration.ofMillis(300)).fold(e => fail(e.getMessage, e), identity)
+    val started = System.nanoTime
+    assertEquals(
+      cli.run(dir, "plan", "x.allium"),
+      Left(AlliumCliError.TimedOut(List("plan", "x.allium"), Duration.ofMillis(300))),
+    )
+    assert(System.nanoTime - started < 10_000_000_000L)
+  }
+
+  test("a binary another JVM installed first is used when the move fails") {
+    val dir = Files.createTempDirectory("allium-race")
+    val bin = dir.resolve("allium")
+    val missing = dir.resolve("gone")
+    assert(AlliumCli.place(missing, bin).isLeft)
+    Files.writeString(bin, "binary")
+    assert(bin.toFile.setExecutable(true))
+    assertEquals(AlliumCli.place(missing, bin), Right(()))
   }
 
   test("a run that prints nothing fails with its result") {
