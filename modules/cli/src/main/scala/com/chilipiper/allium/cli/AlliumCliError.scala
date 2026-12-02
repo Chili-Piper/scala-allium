@@ -1,5 +1,7 @@
 package com.chilipiper.allium.cli
 
+import com.chilipiper.allium.model.CliResult
+
 import java.net.URI
 import java.nio.file.Path
 import java.time.Duration
@@ -40,7 +42,7 @@ object AlliumCliError {
       extends AlliumCliError(s"allium ${args.mkString(" ")} did not exit within $timeout and was killed")
 
   /** The CLI printed no report. */
-  final case class CommandFailed(result: AlliumCli.Result)
+  final case class CommandFailed(result: CliResult)
       extends AlliumCliError(
         s"allium ${result.args.mkString(" ")} exited with ${result.exitCode} and printed nothing:\n${result.stderr}",
       )

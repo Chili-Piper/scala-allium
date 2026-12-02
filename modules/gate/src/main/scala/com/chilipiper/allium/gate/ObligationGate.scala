@@ -1,9 +1,8 @@
 package com.chilipiper.allium.gate
 
 import com.chilipiper.allium.circe.{AlliumJson, AlliumJsonError}
-import com.chilipiper.allium.cli.{AlliumCli, AlliumCliError, Command}
+import com.chilipiper.allium.cli.{AlliumCliError, AlliumRunner}
 import com.chilipiper.allium.coverage._
-import com.chilipiper.allium.lint.AlliumLint
 import com.chilipiper.allium.model._
 
 import java.nio.file.{Files, Path}
@@ -22,13 +21,15 @@ import scala.util.control.NonFatal
   *
   * A gate plans and parses each spec at most once: [[run]] and [[lint]] share the CLI output. A `copy` starts afresh.
   *
+  * @param cli
+  *   runs `allium`: an `AlliumCli` (`AlliumCli.download`, `AlliumCli.at`)
   * @param specOrder
   *   which specs are later, for the superseded file
   * @param fatalCodes
   *   the warning codes of `allium check` that [[lint]] reports
   */
 final case class ObligationGate(
-    cli: AlliumCli,
+    cli: AlliumRunner,
     root: Path,
     layout: Layout = Layout.default,
     specOrder: SpecOrder = SpecOrder.numericPrefix,
@@ -118,7 +119,7 @@ object ObligationGate {
   private final case class Parsed(spec: SpecRef, result: ParseResult)
 
   /** The CLI output for the specs of `layout.specsDir`, computed once (lazy vals are thread-safe). */
-  private final class Specs(cli: AlliumCli, root: Path, layout: Layout) {
+  private final class Specs(cli: AlliumRunner, root: Path, layout: Layout) {
 
     lazy val found: Either[ObligationGateError, Found] = {
       val dir = root.resolve(layout.specsDir)
@@ -128,20 +129,14 @@ object ObligationGate {
           val stream = Files.walk(dir)
           try
             stream.iterator.asScala
-              .filter(p => Files.isRegularFile(p) && p.getFileName.toString.endsWith(".allium"))
+              .filter(p => Files.isRegularFile(p) && p.getFileName.toString.endsWith(Layout.SpecSuffix))
               .map(root.relativize(_))
               .toList
               .sorted
           finally stream.close()
         }.flatMap { files =>
           val (top, nested) = files.partition(f => Option(f.getParent).contains(layout.specsDir.normalize))
-          traverse(top) { f =>
-            SpecName
-              .parse(f.getFileName.toString.stripSuffix(".allium"))
-              .left
-              .map(ObligationGateError.BadSpecName(f, _))
-              .map(layout.spec)
-          }.flatMap(specs =>
+          traverse(top)(f => layout.specOf(f).left.map(ObligationGateError.BadSpecName(f, _))).flatMap(specs =>
             if (specs.isEmpty) Left(ObligationGateError.NoSpecs(layout.specsDir)) else Right(Found(specs, nested)),
           )
         }

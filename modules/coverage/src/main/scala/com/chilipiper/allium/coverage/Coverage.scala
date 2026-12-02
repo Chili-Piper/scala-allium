@@ -47,9 +47,9 @@ object Coverage {
     }
     val marked: Set[(SpecName, ObligationId)] = markers.map(m => m.spec -> m.id).toSet
 
-    def invalid(file: Path, entry: Exclusion)(issue: EntryIssue): Problem = Problem.InvalidEntry(file, entry, issue)
+    def invalid(file: Path, entry: DataFileEntry)(issue: EntryIssue): Problem = Problem.InvalidEntry(file, entry, issue)
 
-    def duplicates[E <: Exclusion, K](file: Path, entries: List[E])(key: E => K): List[Problem] =
+    def duplicates[E <: DataFileEntry, K](file: Path, entries: List[E])(key: E => K): List[Problem] =
       entries
         .groupBy(key)
         .collect { case (_, es) if es.size > 1 => invalid(file, es.head)(EntryIssue.Duplicate(es.size)) }
@@ -120,7 +120,7 @@ object Coverage {
 
     val missing: List[Problem] = reports.flatMap { r =>
       r.obligations.collect { case ObligationStatus(o, Status.Missing) =>
-        Problem.MissingObligation(spec(r.spec), o, layout.featuresOf(r.spec))
+        Problem.MissingObligation(spec(r.spec), o)
       }
     }
     val statusOf: Map[(SpecName, ObligationId), Status] =

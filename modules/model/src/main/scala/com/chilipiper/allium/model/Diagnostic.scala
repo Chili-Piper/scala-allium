@@ -28,14 +28,11 @@ final case class DiagnosticCode(value: String) extends AnyVal {
   override def toString: String = value
 }
 
-/** A 1-based line and column of a spec file, as `allium check` and `allium plan` print them. */
-final case class Location(file: Path, line: Int, column: Int)
-
-/** Where a diagnostic is: `allium check` and `allium plan` give a [[Location]], `allium parse` a [[Span]]. */
+/** Where a diagnostic is: `allium check` and `allium plan` give a file, line and column, `allium parse` a [[Span]]. */
 sealed trait Position extends Product with Serializable
 
 object Position {
-  final case class At(location: Location) extends Position
+  final case class At(location: SourceLocation.File) extends Position
   final case class In(span: Span) extends Position
 }
 

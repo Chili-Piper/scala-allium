@@ -1,7 +1,7 @@
 package com.chilipiper.allium.gate
 
 import com.chilipiper.allium.circe.AlliumJsonError
-import com.chilipiper.allium.cli.{AlliumCli, AlliumCliError, Command, TestCli}
+import com.chilipiper.allium.cli.{AlliumCliError, AlliumRunner}
 import com.chilipiper.allium.coverage._
 import com.chilipiper.allium.model._
 import com.chilipiper.allium.model.syntax._
@@ -9,35 +9,15 @@ import com.chilipiper.allium.model.syntax._
 import java.nio.file.{Files, Path, Paths}
 import scala.jdk.CollectionConverters._
 
-/** The gate with the pinned CLI on small repositories in a temporary directory. */
+/** The gate on small repositories in a temporary directory, with recorded CLI output ([[Recorded]]). */
 class ObligationGateSuite extends munit.FunSuite {
-
-  private val spec =
-    """-- allium: 3
-      |
-      |entity Order {
-      |    status: open | placed
-      |}
-      |
-      |rule PlaceOrder {
-      |    when: Place(order)
-      |    requires: order.status = open
-      |    ensures: order.status = placed
-      |}
-      |
-      |surface Checkout {
-      |    facing order: Order
-      |    @guarantee OneOrderPerPlacement
-      |        -- placing twice creates one order
-      |}
-      |""".stripMargin
 
   private val name = SpecName("001-orders")
 
   private val repo: FunFixture[Path] = FunFixture(
     _ => {
       val root = Files.createTempDirectory("allium-gate")
-      write(root, "specs/001-orders.allium", spec)
+      Recorded.install(root, Recorded.orders)
       root
     },
     root => {
@@ -54,12 +34,13 @@ class ObligationGateSuite extends munit.FunSuite {
     ()
   }
 
-  private def gate(root: Path): ObligationGate = ObligationGate(TestCli.cli, root)
+  private def gate(root: Path): ObligationGate = ObligationGate(Recorded.Runner, root)
 
   private def run(root: Path, tags: List[Marker] = Nil, problems: List[Problem] = Nil): Reconciliation =
     gate(root).run(tags, problems).orThrow
 
-  private def tag(id: String): Marker = Marker(name, ObligationId(id), "obligation:", SourceLocation.Test("Suite", id))
+  private def tag(id: String): Marker =
+    Marker(name, ObligationId(id), Marker.DefaultPrefix, SourceLocation.Test("Suite", id))
 
   private def ids(r: Reconciliation): List[String] = r.reports.flatMap(_.obligations.map(_.obligation.id.value))
 
@@ -127,14 +108,18 @@ class ObligationGateSuite extends munit.FunSuite {
   }
 
   repo.test("an error diagnostic of a spec is a problem; a directory named like a spec is not a spec") { root =>
-    write(root, "specs/002-broken.allium", "-- allium: 3\n\ngarbage {{{\n")
+    Recorded.install(root, Recorded.broken)
     Files.createDirectory(root.resolve("specs/003-dir.allium"))
     val result = run(root)
     assertEquals(result.reports.map(_.spec.value), List("001-orders", "002-broken"))
     assert(
       result.problems.exists {
         case p @ Problem.SpecDiagnostic(d) =>
-          p.location.contains(SourceLocation.File(Paths.get("specs", "002-broken.allium"), Some(3))) && d.isError
+          p.location.exists {
+            case SourceLocation.File(path, line, _) =>
+              path == Paths.get("specs", "002-broken.allium") && line.contains(3)
+            case _ => false
+          } && d.isError
         case _ => false
       },
       result.summary,
@@ -142,12 +127,14 @@ class ObligationGateSuite extends munit.FunSuite {
   }
 
   repo.test("a CLI that prints nothing is an error that names the spec") { root =>
-    assume(!sys.props("os.name").toLowerCase.contains("windows"), "the fake CLI is a shell script")
-    val script = root.resolve("fake-allium")
-    Files.writeString(script, "#!/bin/sh\nexit 3\n")
-    assert(script.toFile.setExecutable(true))
-    val cli = AlliumCli.at(script).orThrow
-    ObligationGate(cli, root).run(Nil) match {
+    val silent = new AlliumRunner {
+      private def failed(command: Command, spec: Path) =
+        Left(AlliumCliError.CommandFailed(CliResult(List(command.name, spec.toString), 3, "", "")))
+      def check(root: Path, specs: List[Path]): Either[AlliumCliError, CheckOutput] = failed(Command.Check, root)
+      def plan(root: Path, spec: Path): Either[AlliumCliError, PlanOutput] = failed(Command.Plan, spec)
+      def parse(root: Path, spec: Path): Either[AlliumCliError, ParseOutput] = failed(Command.Parse, spec)
+    }
+    ObligationGate(silent, root).run(Nil) match {
       case Left(e @ ObligationGateError.CliFailed(file, Command.Parse, _: AlliumCliError.CommandFailed)) =>
         assertEquals(file, Paths.get("specs", "001-orders.allium"))
         assert(e.getMessage.startsWith("specs/001-orders.allium: allium parse: "), e.getMessage)
@@ -160,19 +147,7 @@ class ObligationGateSuite extends munit.FunSuite {
   }
 
   repo.test("lint: undeclared config references and error diagnostics, by spec") { root =>
-    write(
-      root,
-      "specs/002-uses.allium",
-      """-- allium: 3
-        |use "./001-orders.allium" as orders
-        |
-        |rule Ship {
-        |    when: Ship(order)
-        |    requires: order.items = orders/config.max_items
-        |    ensures: Done()
-        |}
-        |""".stripMargin,
-    )
+    Recorded.install(root, Recorded.uses)
     val problems = gate(root).lint.orThrow
     assert(
       shown(problems).contains(
@@ -181,24 +156,13 @@ class ObligationGateSuite extends munit.FunSuite {
       problems,
     )
 
-    write(root, "specs/003-broken.allium", "-- allium: 3\n\ngarbage {{{\n")
+    Recorded.install(root, Recorded.broken)
     val broken = gate(root).lint.orThrow
-    assert(shown(broken).exists(_.startsWith("specs/003-broken.allium:")), broken)
+    assert(shown(broken).exists(_.startsWith("specs/002-broken.allium:")), broken)
   }
 
   repo.test("lint: a warning fails only with a fatal code") { root =>
-    write(
-      root,
-      "specs/002-config.allium",
-      """-- allium: 3
-        |
-        |rule Ship {
-        |    when: Ship(order)
-        |    requires: order.items = config.max_items
-        |    ensures: Done()
-        |}
-        |""".stripMargin,
-    )
+    Recorded.install(root, Recorded.config)
     val problems = gate(root).lint.orThrow
     val code = DiagnosticCode("allium.config.undefinedReference")
     assert(
@@ -223,7 +187,7 @@ class ObligationGateSuite extends munit.FunSuite {
   }
 
   repo.test("a spec in a subdirectory is a problem of run and lint; it is not planned") { root =>
-    write(root, "specs/nested/002-hidden.allium", spec)
+    write(root, "specs/nested/002-hidden.allium", Recorded.orders.text)
     val result = run(root)
     assertEquals(result.reports.map(_.spec.value), List("001-orders"))
     val nested = Problem.NestedSpec(Paths.get("specs", "nested", "002-hidden.allium"))
@@ -244,9 +208,10 @@ class ObligationGateSuite extends munit.FunSuite {
   }
 
   repo.test("lint problems are sorted by file") { root =>
-    write(root, "specs/000-first.allium", "-- allium: 3\n\ngarbage {{{\n")
+    Recorded.install(root, Recorded.uses)
+    Recorded.install(root, Recorded.broken)
     val files = gate(root).lint.orThrow.flatMap(_.location).map(_.show)
-    assert(files.nonEmpty)
+    assert(files.exists(_.startsWith("specs/002-broken.allium")) && files.exists(_.startsWith("specs/002-uses")), files)
     assertEquals(files, files.sorted)
   }
 

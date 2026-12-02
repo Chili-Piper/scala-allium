@@ -10,13 +10,13 @@ object ConstructRef {
 }
 
 /** An entry of a data file: out of scope, superseded or pending. */
-sealed trait Exclusion extends Product with Serializable {
+sealed trait DataFileEntry extends Product with Serializable {
   def show: String
 }
 
 /** Obligations that are out of scope by decision: one obligation of a spec, or a category of one spec or of every spec.
   */
-sealed trait OutOfScope extends Exclusion {
+sealed trait OutOfScope extends DataFileEntry {
   def reason: String
   def matches(spec: SpecName, o: Obligation): Boolean
 }
@@ -37,13 +37,24 @@ object OutOfScope {
 }
 
 /** `construct` is superseded by the rules `by` of later specs; there is at least one. */
-final case class Supersession(construct: ConstructRef, by: ::[ConstructRef]) extends Exclusion {
+final case class Supersession(construct: ConstructRef, by: ::[ConstructRef]) extends DataFileEntry {
   def show: String = construct.show
 }
 
 /** A known gap: an obligation without a test yet. The gate reports it but does not fail on it, so a stricter gate can
   * be adopted before every gap is closed. An entry that is no longer a gap is a problem, so the list only shrinks.
   */
-final case class Pending(spec: SpecName, id: ObligationId, reason: String) extends Exclusion {
+final case class Pending(spec: SpecName, id: ObligationId, reason: String) extends DataFileEntry {
   def show: String = s"$spec/$id"
+}
+
+/** The entries of the data files: out of scope, superseded and pending (known gaps). */
+final case class Exclusions(
+    outOfScope: List[OutOfScope] = Nil,
+    superseded: List[Supersession] = Nil,
+    pending: List[Pending] = Nil,
+)
+
+object Exclusions {
+  val none: Exclusions = Exclusions()
 }

@@ -32,17 +32,21 @@ lazy val commonSettings = List(
   libraryDependencies += Dependencies.munit,
 )
 
-/** Allium data types: obligations, test plans, parse results, diagnostics, markers, problems. No dependencies. */
+/** Allium data types: obligations, test plans, parse results, diagnostics, locations, markers, problems, the layout,
+  * data file entries, CLI runs; `orThrow`. No dependencies.
+  */
 lazy val model = (project in file("modules/model"))
   .settings(commonSettings)
   .settings(
     name := "allium-model",
-    description := "Allium data types: obligations, test plans, parse results, diagnostics, markers, problems. No dependencies.",
+    description := "Allium data types: obligations, test plans, parse results, diagnostics, locations, markers, problems, the repository layout, data file entries, CLI runs; orThrow. No dependencies.",
   )
 
-/** Circe decoders for the JSON that the `allium` CLI prints (`check`, `plan`, `parse`) and for the data files. */
+/** Circe decoders for the JSON that the `allium` CLI prints (`check`, `plan`, `parse`) and for the data files. Tests
+  * use recorded CLI output; the integration module checks it against the pinned CLI.
+  */
 lazy val circe = (project in file("modules/circe"))
-  .dependsOn(model, cli % "compile->compile;test->test")
+  .dependsOn(model)
   .settings(commonSettings)
   .settings(
     name := "allium-circe",
@@ -50,13 +54,13 @@ lazy val circe = (project in file("modules/circe"))
     libraryDependencies ++= List(Dependencies.circeCore, Dependencies.circeJawn),
   )
 
-/** Downloads, verifies and runs the `allium` CLI. Depends only on `model` (for `orThrow`). */
+/** Downloads, verifies and runs the `allium` CLI. Depends only on `model` (the run and output types, `orThrow`). */
 lazy val cli = (project in file("modules/cli"))
   .dependsOn(model)
   .settings(commonSettings)
   .settings(
     name := "allium-cli",
-    description := "Downloads a pinned, checksum-verified allium CLI release and runs it.",
+    description := "Downloads a pinned, checksum-verified allium CLI release and runs it; AlliumRunner, the seam the gate calls.",
   )
 
 /** Reconciles `allium plan` obligations with the tests that cover them. Pure, no I/O. */
@@ -70,14 +74,14 @@ lazy val coverage = (project in file("modules/coverage"))
 
 /** The coverage gate: plans and parses every spec, reads the data files, reconciles; `allium check` and lint. */
 lazy val gate = (project in file("modules/gate"))
-  .dependsOn(cli % "compile->compile;test->test", circe, coverage, lint)
+  .dependsOn(cli, circe, coverage)
   .settings(commonSettings)
   .settings(
     name := "allium-gate",
-    description := "The Allium coverage gate: plans and parses every spec, reads the data files, reconciles; allium check and lint.",
+    description := "The Allium coverage gate: plans and parses every spec, reads the data files, reconciles; allium check and the lint checks.",
   )
 
-/** Reads `@obligation:<id>` markers from Gherkin feature files. */
+/** Reads `@obligation:<id>` markers from Gherkin feature files; owns the features directory. */
 lazy val gherkin = (project in file("modules/gherkin"))
   .dependsOn(model)
   .settings(commonSettings)
@@ -104,40 +108,35 @@ lazy val munitModule = (project in file("modules/munit"))
   .settings(
     name := "allium-munit",
     description := "Reads obligation:<id> markers from munit suites.",
+    // Provided only: the Test entry of commonSettings would make the POM scope `test`.
+    libraryDependencies ~= (_.filterNot(_.name == "munit")),
     libraryDependencies += Dependencies.munitCompile % Provided,
   )
 
-/** ScalaCheck helpers: stateful properties that check an Allium `invariant` after every step. */
+/** ScalaCheck helpers: stateful properties that check an Allium `invariant` after every step. ScalaCheck is `Provided`.
+  */
 lazy val scalacheckModule = (project in file("modules/scalacheck"))
   .dependsOn(model)
   .settings(commonSettings)
   .settings(
     name := "allium-scalacheck",
     description := "ScalaCheck helpers: stateful properties that check an Allium invariant after every step.",
-    libraryDependencies += Dependencies.scalacheck,
+    libraryDependencies += Dependencies.scalacheck % Provided,
   )
 
-/** Checks that the `allium` CLI does not make yet, on the typed `allium parse` result and `allium check` diagnostics.
+/** End to end with the real CLI: the README example on a fixture repository, and the recorded CLI output of the circe
+  * and gate tests checked against the pinned CLI. Not published.
   */
-lazy val lint = (project in file("modules/lint"))
-  .dependsOn(model, circe % Test, cli % "test->test")
+lazy val integration = (project in file("modules/integration"))
+  .dependsOn(cli % "test->test", circe % "test->test", gate % "test->test", gherkin % Test)
   .settings(commonSettings)
   .settings(
-    name := "allium-lint",
-    description := "Checks that the allium CLI does not make yet: undeclared alias/config.param references, fatal warning codes.",
-  )
-
-/** The README example, end to end on a fixture repository with the real CLI. Not published. */
-lazy val examples = (project in file("modules/examples"))
-  .dependsOn(circe, cli, gate, gherkin, munitModule, lint)
-  .settings(commonSettings)
-  .settings(
-    name := "allium-examples",
+    name := "allium-integration",
     publish / skip := true,
   )
 
 lazy val root = (project in file("."))
-  .aggregate(model, circe, cli, coverage, gate, gherkin, scalatestModule, munitModule, scalacheckModule, lint, examples)
+  .aggregate(model, circe, cli, coverage, gate, gherkin, scalatestModule, munitModule, scalacheckModule, integration)
   .settings(
     name := "scala-allium",
     publish / skip := true,

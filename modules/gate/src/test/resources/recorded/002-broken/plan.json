@@ -1,0 +1,16 @@
+{
+  "diagnostics": [
+    {
+      "code": null,
+      "location": {
+        "col": 1,
+        "file": "specs/002-broken.allium",
+        "line": 3
+      },
+      "message": "expected declaration (entity, rule, enum, value, config, surface, actor, given, default, variant, deferred, use, open question, contract, invariant), found identifier",
+      "severity": "error"
+    }
+  ],
+  "obligations": [],
+  "version": 3
+}

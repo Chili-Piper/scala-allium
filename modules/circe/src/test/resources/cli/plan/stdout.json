@@ -1,0 +1,101 @@
+{
+  "diagnostics": [],
+  "obligations": [
+    {
+      "category": "config_default",
+      "description": "Verify config parameter limit has its declared default",
+      "id": "config-default.limit",
+      "source_construct": "config.limit",
+      "source_span": {
+        "end": 45,
+        "start": 27
+      }
+    },
+    {
+      "category": "invariant",
+      "description": "Verify invariant TopLevel holds after every state-changing rule that touches constrained entities",
+      "expression": "true",
+      "id": "invariant.TopLevel",
+      "source_construct": "TopLevel",
+      "source_span": {
+        "end": 216,
+        "start": 185
+      }
+    },
+    {
+      "category": "surface_actor",
+      "description": "Verify surface S is accessible only to the specified actor",
+      "id": "surface-actor.S",
+      "source_construct": "S",
+      "source_span": {
+        "end": 281,
+        "start": 218
+      }
+    },
+    {
+      "category": "entity_fields",
+      "description": "Verify all declared fields on Thing are present with correct types",
+      "detail": {
+        "fields": [
+          "name"
+        ]
+      },
+      "id": "entity-fields.Thing",
+      "source_construct": "Thing",
+      "source_span": {
+        "end": 316,
+        "start": 283
+      }
+    },
+    {
+      "category": "rule_success",
+      "dependencies": {
+        "trigger_emissions": [
+          "Done"
+        ],
+        "trigger_source": "external"
+      },
+      "description": "Verify rule Later succeeds when all preconditions are met",
+      "id": "rule-success.Later",
+      "source_construct": "Later",
+      "source_span": {
+        "end": 426,
+        "start": 318
+      }
+    },
+    {
+      "category": "rule_failure",
+      "dependencies": {
+        "trigger_emissions": [
+          "Done"
+        ],
+        "trigger_source": "external"
+      },
+      "description": "Verify rule Later is rejected when requires clause fails",
+      "expression": "t.name != \"x\"",
+      "id": "rule-failure.Later.1",
+      "source_construct": "Later",
+      "source_span": {
+        "end": 404,
+        "start": 381
+      }
+    },
+    {
+      "category": "rule_success",
+      "dependencies": {
+        "trigger_emissions": [
+          "Done"
+        ],
+        "trigger_source": "external"
+      },
+      "description": "Verify rule Kept succeeds when all preconditions are met",
+      "id": "rule-success.Kept",
+      "source_construct": "Kept",
+      "source_span": {
+        "end": 529,
+        "start": 428
+      }
+    }
+  ],
+  "version": 3
+}

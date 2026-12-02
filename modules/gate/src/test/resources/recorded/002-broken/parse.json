@@ -1,0 +1,20 @@
+{
+  "module": {
+    "span": {
+      "start": 14,
+      "end": 26
+    },
+    "version": 3,
+    "declarations": []
+  },
+  "diagnostics": [
+    {
+      "span": {
+        "start": 14,
+        "end": 21
+      },
+      "message": "expected declaration (entity, rule, enum, value, config, surface, actor, given, default, variant, deferred, use, open question, contract, invariant), found identifier",
+      "severity": "Error"
+    }
+  ]
+}

@@ -13,12 +13,10 @@ import com.chilipiper.allium.model.{Marker, ObligationId, Problem, SourceLocatio
   */
 object MunitCoverage {
 
-  val DefaultPrefix: String = "obligation:"
-
   private val skipping: Set[_root_.munit.Tag] = Set(_root_.munit.Ignore, _root_.munit.Pending)
 
   /** The markers of the tests of `suite` that run, as obligations of `spec`. */
-  def markers(suite: _root_.munit.Suite, spec: SpecName, prefix: String = DefaultPrefix): List[Marker] =
+  def markers(suite: _root_.munit.Suite, spec: SpecName, prefix: String = Marker.DefaultPrefix): List[Marker] =
     suite.munitTests().toList.filterNot(_.tags.exists(skipping.contains)).flatMap { t =>
       t.tags.toList.map(_.value).sorted.flatMap { name =>
         if (!name.startsWith(prefix)) Nil
@@ -32,7 +30,7 @@ object MunitCoverage {
     }
 
   /** A problem for every ignored or pending test of `suite` that carries a marker: it covers nothing. */
-  def problems(suite: _root_.munit.Suite, prefix: String = DefaultPrefix): List[Problem] =
+  def problems(suite: _root_.munit.Suite, prefix: String = Marker.DefaultPrefix): List[Problem] =
     suite.munitTests().toList.flatMap { t =>
       val skip = t.tags.find(skipping.contains)
       if (skip.isEmpty || !t.tags.exists(_.value.startsWith(prefix))) Nil

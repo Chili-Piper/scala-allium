@@ -18,10 +18,11 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
         cache: 'sbt'
+    - uses: sbt/setup-sbt@v1
     - name: Lint, compile and test
-      run: ./sbt ci
+      run: sbt ci
     - name: publishLocal
-      run: ./sbt +publishLocal
+      run: sbt +publishLocal
 
   # The Windows CLI (.zip, allium.exe), end to end with the real binary. Scala 2.13 only.
   test-windows:
@@ -38,8 +39,8 @@ jobs:
         java-version: '17'
         cache: 'sbt'
     - uses: sbt/setup-sbt@v1
-    - name: Test the CLI and the examples
-      run: sbt cli/test gate/test examples/test
+    - name: Test the CLI, the gate and the integration tests
+      run: sbt cli/test gate/test integration/test
 
   publish:
     needs: [ test, test-windows ]
@@ -55,8 +56,9 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
         cache: 'sbt'
+    - uses: sbt/setup-sbt@v1
     - name: Publish
-      run: ./sbt ci-release
+      run: sbt ci-release
       env:
         SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
         SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}

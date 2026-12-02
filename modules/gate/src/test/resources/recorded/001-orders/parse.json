@@ -1,0 +1,316 @@
+{
+  "module": {
+    "span": {
+      "start": 14,
+      "end": 295
+    },
+    "version": 3,
+    "declarations": [
+      {
+        "Block": {
+          "span": {
+            "start": 14,
+            "end": 56
+          },
+          "kind": "Entity",
+          "name": {
+            "span": {
+              "start": 21,
+              "end": 26
+            },
+            "name": "Order"
+          },
+          "items": [
+            {
+              "span": {
+                "start": 33,
+                "end": 54
+              },
+              "kind": {
+                "Assignment": {
+                  "name": {
+                    "span": {
+                      "start": 33,
+                      "end": 39
+                    },
+                    "name": "status"
+                  },
+                  "value": {
+                    "Pipe": {
+                      "span": {
+                        "start": 41,
+                        "end": 54
+                      },
+                      "left": {
+                        "Ident": {
+                          "span": {
+                            "start": 41,
+                            "end": 45
+                          },
+                          "name": "open"
+                        }
+                      },
+                      "right": {
+                        "Ident": {
+                          "span": {
+                            "start": 48,
+                            "end": 54
+                          },
+                          "name": "placed"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Block": {
+          "span": {
+            "start": 58,
+            "end": 169
+          },
+          "kind": "Rule",
+          "name": {
+            "span": {
+              "start": 63,
+              "end": 73
+            },
+            "name": "PlaceOrder"
+          },
+          "items": [
+            {
+              "span": {
+                "start": 80,
+                "end": 98
+              },
+              "kind": {
+                "Clause": {
+                  "keyword": "when",
+                  "value": {
+                    "Call": {
+                      "span": {
+                        "start": 86,
+                        "end": 98
+                      },
+                      "function": {
+                        "Ident": {
+                          "span": {
+                            "start": 86,
+                            "end": 91
+                          },
+                          "name": "Place"
+                        }
+                      },
+                      "args": [
+                        {
+                          "Positional": {
+                            "Ident": {
+                              "span": {
+                                "start": 92,
+                                "end": 97
+                              },
+                              "name": "order"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "span": {
+                "start": 103,
+                "end": 132
+              },
+              "kind": {
+                "Clause": {
+                  "keyword": "requires",
+                  "value": {
+                    "Comparison": {
+                      "span": {
+                        "start": 113,
+                        "end": 132
+                      },
+                      "left": {
+                        "MemberAccess": {
+                          "span": {
+                            "start": 113,
+                            "end": 125
+                          },
+                          "object": {
+                            "Ident": {
+                              "span": {
+                                "start": 113,
+                                "end": 118
+                              },
+                              "name": "order"
+                            }
+                          },
+                          "field": {
+                            "span": {
+                              "start": 119,
+                              "end": 125
+                            },
+                            "name": "status"
+                          }
+                        }
+                      },
+                      "op": "Eq",
+                      "right": {
+                        "Ident": {
+                          "span": {
+                            "start": 128,
+                            "end": 132
+                          },
+                          "name": "open"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "span": {
+                "start": 137,
+                "end": 167
+              },
+              "kind": {
+                "Clause": {
+                  "keyword": "ensures",
+                  "value": {
+                    "Comparison": {
+                      "span": {
+                        "start": 146,
+                        "end": 167
+                      },
+                      "left": {
+                        "MemberAccess": {
+                          "span": {
+                            "start": 146,
+                            "end": 158
+                          },
+                          "object": {
+                            "Ident": {
+                              "span": {
+                                "start": 146,
+                                "end": 151
+                              },
+                              "name": "order"
+                            }
+                          },
+                          "field": {
+                            "span": {
+                              "start": 152,
+                              "end": 158
+                            },
+                            "name": "status"
+                          }
+                        }
+                      },
+                      "op": "Eq",
+                      "right": {
+                        "Ident": {
+                          "span": {
+                            "start": 161,
+                            "end": 167
+                          },
+                          "name": "placed"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Block": {
+          "span": {
+            "start": 171,
+            "end": 294
+          },
+          "kind": "Surface",
+          "name": {
+            "span": {
+              "start": 179,
+              "end": 187
+            },
+            "name": "Checkout"
+          },
+          "items": [
+            {
+              "span": {
+                "start": 194,
+                "end": 213
+              },
+              "kind": {
+                "Clause": {
+                  "keyword": "facing",
+                  "value": {
+                    "Binding": {
+                      "span": {
+                        "start": 201,
+                        "end": 213
+                      },
+                      "name": {
+                        "span": {
+                          "start": 201,
+                          "end": 206
+                        },
+                        "name": "order"
+                      },
+                      "value": {
+                        "Ident": {
+                          "span": {
+                            "start": 208,
+                            "end": 213
+                          },
+                          "name": "Order"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "span": {
+                "start": 218,
+                "end": 249
+              },
+              "kind": {
+                "Annotation": {
+                  "kind": "Guarantee",
+                  "name": {
+                    "span": {
+                      "start": 229,
+                      "end": 249
+                    },
+                    "name": "OneOrderPerPlacement"
+                  },
+                  "body": [
+                    "placing twice creates one order"
+                  ],
+                  "span": {
+                    "start": 218,
+                    "end": 249
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "diagnostics": []
+}

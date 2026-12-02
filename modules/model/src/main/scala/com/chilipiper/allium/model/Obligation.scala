@@ -55,10 +55,10 @@ object ObligationCategory {
   case object SurfaceActor extends ObligationCategory("surface_actor")
   case object ContractSignature extends ObligationCategory("contract_signature")
 
-  /** Added by `AnnotationObligations` for a surface `@guarantee`. */
+  /** Not printed by `allium plan`: derived from a surface `@guarantee` of `allium parse`. */
   case object SurfaceGuarantee extends ObligationCategory("surface_guarantee")
 
-  /** Added by `AnnotationObligations` for a contract `@invariant`. */
+  /** Not printed by `allium plan`: derived from a contract `@invariant` of `allium parse`. */
   case object ContractInvariant extends ObligationCategory("contract_invariant")
 
   /** A category this library does not know. */

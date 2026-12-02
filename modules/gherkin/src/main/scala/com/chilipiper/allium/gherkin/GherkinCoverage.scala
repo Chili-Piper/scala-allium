@@ -1,25 +1,43 @@
 package com.chilipiper.allium.gherkin
 
-import com.chilipiper.allium.model.{Layout, Marker, ObligationId, Problem}
+import com.chilipiper.allium.model.{Marker, ObligationId, Problem, SpecName}
+
+import java.nio.file.{Path, Paths}
 
 object GherkinCoverage {
 
-  val DefaultPrefix: String = "@obligation:"
+  /** `@obligation:`: a Gherkin tag starts with `@`. */
+  val DefaultPrefix: String = "@" + Marker.DefaultPrefix
+
+  /** Where the features are, relative to the repository root: the `.feature` files of `<spec>` in
+    * `<featuresDir>/<spec>/`.
+    */
+  val DefaultFeaturesDir: Path = Paths.get("features")
+
+  /** The spec a feature file tests: the first directory under `featuresDir` (`features/001-a/sub/x.feature` → `001-a`).
+    * `None` for a file outside `featuresDir` or directly in it.
+    */
+  def specOf(file: Path, featuresDir: Path = DefaultFeaturesDir): Option[SpecName] =
+    if (!file.normalize.startsWith(featuresDir.normalize)) None
+    else {
+      val rest = featuresDir.normalize.relativize(file.normalize)
+      if (rest.getNameCount < 2) None else SpecName.parse(rest.getName(0).toString).toOption
+    }
 
   /** The `@obligation:<id>` markers of every scenario that runs, for `Coverage.reconcile`. A scenario belongs to the
-    * spec of the first directory under `layout.featuresDir` (`Layout.specOfFeature`). A scenario that does not run (a
-    * skip tag, an outline without example rows) covers nothing: see [[problems]].
+    * spec of the first directory under `featuresDir` ([[specOf]]). A scenario that does not run (a skip tag, an outline
+    * without example rows) covers nothing: see [[problems]].
     */
   def markers(
       features: List[Feature],
-      layout: Layout = Layout.default,
+      featuresDir: Path = DefaultFeaturesDir,
       prefix: String = DefaultPrefix,
       skipTags: Set[String] = DefaultSkipTags,
   ): List[Marker] = {
     val skip = skipTags.map(_.toLowerCase)
     for {
       f <- features
-      spec <- layout.specOfFeature(f.path).toList
+      spec <- specOf(f.path, featuresDir).toList
       sc <- f.scenarios if sc.runs > 0 && !sc.tags.exists(t => skip.contains(t.toLowerCase))
       tag <- sc.tags if tag.startsWith(prefix)
       id <- ObligationId.parse(tag.stripPrefix(prefix)).toOption.toList

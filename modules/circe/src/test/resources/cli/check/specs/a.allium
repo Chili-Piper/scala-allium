@@ -1,0 +1,40 @@
+-- allium: 3
+
+config {
+    limit: Integer = 3
+}
+
+contract Store {
+    @invariant UniqueHash
+        -- every hash is unique
+    @invariant OldHash
+        -- @superseded by spec 002
+}
+
+invariant TopLevel {
+    true
+}
+
+surface S {
+    facing x: Thing
+    @guarantee G
+        -- g
+}
+
+entity Thing {
+    name: String
+}
+
+rule Later {
+    -- @superseded by spec 002
+    when: X(t)
+    requires: t.name != "x"
+    ensures: Done()
+}
+
+rule Kept {
+    when: Y()
+    if true:
+        -- @superseded only a branch
+        ensures: Done()
+}

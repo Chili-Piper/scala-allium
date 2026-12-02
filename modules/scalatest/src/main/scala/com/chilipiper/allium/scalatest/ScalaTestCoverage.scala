@@ -14,12 +14,10 @@ import org.scalatest.Suite
   */
 object ScalaTestCoverage {
 
-  val DefaultPrefix: String = "obligation:"
-
   private val Ignore = "org.scalatest.Ignore"
 
   /** The markers of the tests of `suite` and of its nested suites that run, as obligations of `spec`. */
-  def markers(suite: Suite, spec: SpecName, prefix: String = DefaultPrefix): List[Marker] =
+  def markers(suite: Suite, spec: SpecName, prefix: String = Marker.DefaultPrefix): List[Marker] =
     all(suite).flatMap { s =>
       s.tags.toList.sortBy(_._1).filterNot(_._2.contains(Ignore)).flatMap { case (test, names) =>
         names.toList.sorted.flatMap { name =>
@@ -28,18 +26,18 @@ object ScalaTestCoverage {
             ObligationId
               .parse(name.drop(prefix.length))
               .toOption
-              .map(Marker(spec, _, prefix, SourceLocation.Test(s.suiteName, test)))
+              .map(Marker(spec, _, prefix, SourceLocation.Test(s.getClass.getName, test)))
               .toList
         }
       }
     }
 
   /** A problem for every ignored test of `suite` and its nested suites that carries a marker: it covers nothing. */
-  def problems(suite: Suite, prefix: String = DefaultPrefix): List[Problem] =
+  def problems(suite: Suite, prefix: String = Marker.DefaultPrefix): List[Problem] =
     all(suite).flatMap { s =>
       s.tags.toList.sortBy(_._1).collect {
         case (test, names) if names.contains(Ignore) && names.exists(_.startsWith(prefix)) =>
-          Problem.SkippedTest(SourceLocation.Test(s.suiteName, test), test, Ignore)
+          Problem.SkippedTest(SourceLocation.Test(s.getClass.getName, test), test, Ignore)
       }
     }
 
