@@ -4,7 +4,7 @@ object Dependencies {
 
   object Versions {
     val circe = "0.14.17"
-    val gherkin = "43.0.0"
+    val gherkin = "43.1.0"
     val munit = "1.3.6"
     val scalatest = "3.2.20"
     val scalacheck = "1.20.0"
