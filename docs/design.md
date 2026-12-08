@@ -17,7 +17,7 @@ Origin: the Allium ↔ Gherkin traceability gate of `Chili-Piper/edge-fire-servi
 | `allium-cli`      | model (JDK only otherwise)   | Download + SHA-256 check + run the CLI; `AlliumRunner`, the seam the gate calls |
 | `allium-circe`    | model, circe-core/jawn       | Decoders for the `allium plan/parse/check` outputs and the data files |
 | `allium-coverage` | model                        | Pure reconciliation engine                                        |
-| `allium-gate`     | cli, circe, coverage         | The gate in one call (`ObligationGate`): the I/O around `allium-coverage`; `allium check` + the lint checks (`AlliumLint`) |
+| `allium-gate`     | cli, circe, coverage         | The gate in one call (`ObligationGate`): the I/O around `allium-coverage`; `allium check` and its failing diagnostics (`AlliumLint`) |
 | `allium-gherkin`  | model, io.cucumber:gherkin   | Feature parsing, the features directory, `@obligation:` markers, skip tags, outlines without examples |
 | `allium-scalatest` | model, scalatest (Provided) | `obligation:<id>` markers of ScalaTest suites; ignored tests      |
 | `allium-munit`    | model, munit (Provided)      | `obligation:<id>` markers of munit suites; ignored and pending tests |
@@ -32,7 +32,8 @@ calling `allium-cli` from the test itself.
 | Item from edge-fire                                    | Decision                                                             |
 |--------------------------------------------------------|----------------------------------------------------------------------|
 | `@obligation:<id>` coverage, `out-of-scope.json`, `superseded.json` | Library: markers in `allium-gherkin` (and munit, ScalaTest), data files decoded in `allium-circe` and read in `allium-gate`, reconciled in `allium-coverage` |
-| `undeclaredConfigReferences` (CLI gap)                 | Library (`AlliumLint` in `allium-gate`); reported upstream: https://github.com/juxt/allium-tools/issues/135 |
+| `undeclaredConfigReferences` (CLI gap)                 | Removed: `allium check` reports it from 3.8.0 (https://github.com/juxt/allium-tools/issues/135); `allium.reference.unknownName` is fatal by default too |
+| Surface `@guarantee`, contract `@invariant` obligations derived from `allium parse` | Removed: `allium plan` emits them from 3.8.0 (https://github.com/juxt/allium-tools/pull/139) |
 | `-- @superseded` markers read from source              | Dropped: `superseded.json` is the only record; no source scanning  |
 | Section headings (`-- ── X ──` banners)                | Dropped: only the naming layer used them                             |
 | Scenario/Feature naming layer (`rule X — …`, `specs/X.allium § S`) | Dropped from the library; to be removed from edge-fire too (`@obligation` tags cover it) |

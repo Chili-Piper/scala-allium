@@ -43,7 +43,7 @@ object Target {
   }
 }
 
-/** A CLI version, for example `3.7.2`. */
+/** A CLI version, for example `3.10.0`. */
 final case class Version(value: String) {
   require(value.nonEmpty, "a version is not empty")
   override def toString: String = value
@@ -83,31 +83,23 @@ object Release {
 
   private def sha(hex: String): Sha256 = Sha256.parse(hex).fold(e => throw new IllegalArgumentException(e), identity)
 
-  val v3_6_1: Release = Release(
-    Version("3.6.1"),
+  /** The gate needs 3.8.0 or later: from 3.8.0, `allium plan` has obligations for surface guarantees and contract
+    * invariants, and `allium check` reports an undeclared `param` in `alias/config.param`.
+    */
+  val v3_10_0: Release = Release(
+    Version("3.10.0"),
     Map(
-      Target.LinuxX64 -> sha("e00c99ae234b10207719257a70e7c2dcad73060864468cd293fb7ad40524e970"),
-      Target.LinuxArm64 -> sha("e5ce96393db198b4f7d23ccd2494573e753936cc7b03ca1ecbac3cb20f993ff4"),
-      Target.MacX64 -> sha("db7f387a10f7449dd7da578fdf211fd36b3105f148412788b43aac9b76ccbe1c"),
-      Target.MacArm64 -> sha("ecfae02fcf8e60475a014944183158ccde4104f6f0223e1bf91f98519fcb19eb"),
-      Target.WindowsX64 -> sha("bb0da24fd713ae102640c4e0688930be2754027aaaffd96420bf8a83e359e55c"),
+      Target.LinuxX64 -> sha("d5c8d98bd3f49e6889b9cb8e0bfccb1474e20bbbe243f8a6b329f32a6d39f1aa"),
+      Target.LinuxArm64 -> sha("1674e45c0d7e4f8853ed734e089f7060dd5223bec2562b19f1cdbb8a8a790963"),
+      Target.MacX64 -> sha("559a3c977277733e42c3515fd4897193c2cca931a49c0395e4318464193f9bce"),
+      Target.MacArm64 -> sha("0b7e1f5ab43f2e7b4a9ccf5d3409199c0281651e553aac14ec019bf22f0a1d23"),
+      Target.WindowsX64 -> sha("9c40c26875d6f63fc4f18b81d730deae0980c6635f3e0cd3125812d09731d406"),
     ),
   )
 
-  val v3_7_2: Release = Release(
-    Version("3.7.2"),
-    Map(
-      Target.LinuxX64 -> sha("f299548d8401a761ea5059abd202d1918da4c4ec445dc6c62db287755bf961da"),
-      Target.LinuxArm64 -> sha("6a21afc1347bfcdb82e566ddf696e1e0b5aa56fe4acbc3428bd29f33c00a2465"),
-      Target.MacX64 -> sha("15bf4e8e46fb76634572a03b90b9ccb7c53bb3a05db8cbd5080634c783911393"),
-      Target.MacArm64 -> sha("3de3acfbc7874d92c63ce4fbb92ff4333348743471b885ed15318e9401f6fc36"),
-      Target.WindowsX64 -> sha("11e4860d9f3c14498f52f2266a9c82c94db552b2e89fb8ee4be3ecdc94a07934"),
-    ),
-  )
+  val known: List[Release] = List(v3_10_0)
 
-  val known: List[Release] = List(v3_6_1, v3_7_2)
-
-  val latest: Release = v3_7_2
+  val latest: Release = v3_10_0
 
   /** The known release of `version`. */
   def find(version: Version): Option[Release] = known.find(_.version == version)

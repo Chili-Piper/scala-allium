@@ -1,7 +1,7 @@
 package com.chilipiper.allium.model
 
 /** The output of `allium parse` for one spec (upstream `ParseResult`). It keeps the declarations, their names, kinds,
-  * annotations and spans, and the `alias/config.param` references; not the expressions.
+  * annotations and spans; not the expressions.
   */
 final case class ParseResult(module: Module, diagnostics: List[Diagnostic])
 
@@ -9,14 +9,8 @@ final case class ParseResult(module: Module, diagnostics: List[Diagnostic])
   *
   * @param version
   *   from `-- allium: N`
-  * @param configReferences
-  *   every `alias/config.param` in the spec
   */
-final case class Module(
-    version: Option[Int],
-    declarations: List[Declaration],
-    configReferences: List[ConfigReference],
-) {
+final case class Module(version: Option[Int], declarations: List[Declaration]) {
 
   /** The parameters of the spec's `config` blocks. */
   def configParams: Set[String] =
@@ -32,9 +26,6 @@ final case class Module(
   /** The `use` declarations with an alias. */
   def uses: List[Declaration.Use] = declarations.collect { case u: Declaration.Use => u }
 }
-
-/** `alias/config.param`. */
-final case class ConfigReference(alias: String, param: String, span: Span)
 
 /** A top-level declaration (upstream `Decl`). */
 sealed trait Declaration extends Product with Serializable

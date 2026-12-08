@@ -101,14 +101,6 @@ object Problem {
     def message: String = s"'$scenario' has no example rows, so it runs nothing"
   }
 
-  /** An `alias/config.param` whose `param` the config block of the aliased spec does not declare. */
-  final case class UndeclaredConfigReference(spec: SpecRef, reference: ConfigReference, target: SpecRef)
-      extends Problem {
-    def location: Option[SourceLocation] = file(spec.file)
-    def message: String =
-      s"${reference.alias}/config.${reference.param} is not declared in the config block of ${shown(target.file)}"
-  }
-
   /** A problem of the caller's own checks. */
   final case class Custom(location: Option[SourceLocation], message: String) extends Problem
 

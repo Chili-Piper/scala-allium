@@ -1,8 +1,8 @@
 # Testing strategy: which test fits which Allium construct
 
 scala-allium checks one thing: every obligation of a spec has a test. It does not require one kind of test. This page
-recommends Gherkin scenarios for all of them, says which technique the step of each Allium construct should use, which
-test frameworks can report coverage, and how the constructs that `allium plan` does not cover yet are added.
+recommends Gherkin scenarios for all of them, says which technique the step of each Allium construct should use, and which
+test frameworks can report coverage.
 
 ## Terms
 
@@ -10,8 +10,8 @@ test frameworks can report coverage, and how the constructs that `allium plan` d
 |---|---|---|---|---|
 | Obligation | One test that must exist, with a stable id (`rule-failure.RefreshAccessToken.3`) | `allium plan`, derived from the spec | Generated | It is the output of `allium plan` |
 | Top-level `invariant` | A statement over the domain state that must hold after every change | Spec author | Yes, a checked expression | Yes: `invariant.<Name>` |
-| Contract `@invariant` | A property that every implementation of a `contract` must have | Spec author | No, prose | No (see [Constructs without a plan obligation](#constructs-without-a-plan-obligation)) |
-| Surface `@guarantee` | A promise that a `surface` (an API boundary) makes to its callers | Spec author | No, prose | No (same) |
+| Contract `@invariant` | A property that every implementation of a `contract` must have | Spec author | No, prose | Yes, from CLI 3.8.0: `contract-invariant.<Contract>.<Name>` (see [Annotation obligations](#annotation-obligations)) |
+| Surface `@guarantee` | A promise that a `surface` (an API boundary) makes to its callers | Spec author | No, prose | Yes, from CLI 3.8.0: `surface-guarantee.<Surface>.<Name>` |
 
 ## Prefer Gherkin scenarios
 
@@ -144,20 +144,15 @@ project can mix them. A marker keeps its prefix and its `SourceLocation` (file a
 munit and ScalaTest), so messages show the tag the way the test wrote it. Each source also has `problems`: tests that
 carry a marker but do not run. Prefer one source: Gherkin.
 
-## Constructs without a plan obligation
+## Annotation obligations
 
-`allium plan` (3.6.1, 3.7.2) emits nothing for surface `@guarantee` and contract `@invariant`. `allium parse` does
-return them: a `Surface` or `Contract` block whose items include an `Annotation` of `kind` `Guarantee` or `Invariant`
-with a `name`. scala-allium derives obligations from that output, with these ids:
+From CLI 3.8.0, `allium plan` emits obligations for named surface `@guarantee` and contract `@invariant` annotations
+(https://github.com/juxt/allium-tools/pull/139):
 
 | Construct | Id | Category |
 |---|---|---|
 | `@guarantee G` in `surface S` | `surface-guarantee.S.G` | `surface_guarantee` |
 | `@invariant I` in `contract C` | `contract-invariant.C.I` | `contract_invariant` |
-
-The same ids and categories are proposed upstream for `allium plan`
-([juxt/allium-tools](https://github.com/juxt/allium-tools)). When a CLI release emits them, scala-allium reads them from
-`allium plan` and stops deriving them; markers stay the same.
 
 `@guidance` annotations have no name and are not obligations.
 

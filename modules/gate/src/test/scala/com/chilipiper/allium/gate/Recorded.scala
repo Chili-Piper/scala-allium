@@ -8,8 +8,9 @@ import java.nio.file.{Files, Path}
 
 /** Specs and what the pinned CLI printed for them, recorded under `src/test/resources/recorded/<spec>/`: the spec
   * `<spec>.allium` and `plan.json`, `parse.json`, `check.json` of `allium <command> specs/<spec>.allium`, run with the
-  * specs it `uses` next to it. The integration module checks them against the pinned CLI; re-record them there when it
-  * fails.
+  * specs it `uses` next to it. `check.json` is the spec's own report of `allium check` on the specs it `uses` and the
+  * spec, so that the CLI checks references into them. The integration module checks them against the pinned CLI;
+  * re-record them there when it fails.
   */
 object Recorded {
 
