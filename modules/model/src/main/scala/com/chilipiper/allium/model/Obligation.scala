@@ -23,7 +23,7 @@ object ConstructName {
 }
 
 /** The `category` of an obligation, as `allium plan` prints it (`rule_failure`). The cases of `ObligationCategory` in
-  * allium-tools `test_plan.rs`, the two this library adds for annotations, and `Other` for a newer CLI.
+  * allium-tools `test_plan.rs`, and `Other` for a newer CLI.
   */
 sealed abstract class ObligationCategory(val value: String) extends Product with Serializable {
   override def toString: String = value
@@ -55,10 +55,10 @@ object ObligationCategory {
   case object SurfaceActor extends ObligationCategory("surface_actor")
   case object ContractSignature extends ObligationCategory("contract_signature")
 
-  /** Not printed by `allium plan`: derived from a surface `@guarantee` of `allium parse`. */
+  /** A named `@guarantee` of a surface (from CLI 3.8.0). */
   case object SurfaceGuarantee extends ObligationCategory("surface_guarantee")
 
-  /** Not printed by `allium plan`: derived from a contract `@invariant` of `allium parse`. */
+  /** A named `@invariant` of a contract (from CLI 3.8.0). */
   case object ContractInvariant extends ObligationCategory("contract_invariant")
 
   /** A category this library does not know. */

@@ -49,7 +49,6 @@ class ObligationGateSuite extends munit.FunSuite {
   repo.test("without tags every obligation is missing; with them the gate is clean") { root =>
     val bare = run(root)
     assert(ids(bare).contains("rule-success.PlaceOrder"), ids(bare))
-    // From `allium parse`, not `allium plan`.
     assert(ids(bare).contains("surface-guarantee.Checkout.OneOrderPerPlacement"), ids(bare))
     assert(!bare.isClean)
     assertEquals(bare.problems.size, ids(bare).size, bare.summary)
@@ -135,9 +134,9 @@ class ObligationGateSuite extends munit.FunSuite {
       def parse(root: Path, spec: Path): Either[AlliumCliError, ParseOutput] = failed(Command.Parse, spec)
     }
     ObligationGate(silent, root).run(Nil) match {
-      case Left(e @ ObligationGateError.CliFailed(file, Command.Parse, _: AlliumCliError.CommandFailed)) =>
+      case Left(e @ ObligationGateError.CliFailed(file, Command.Plan, _: AlliumCliError.CommandFailed)) =>
         assertEquals(file, Paths.get("specs", "001-orders.allium"))
-        assert(e.getMessage.startsWith("specs/001-orders.allium: allium parse: "), e.getMessage)
+        assert(e.getMessage.startsWith("specs/001-orders.allium: allium plan: "), e.getMessage)
       case other => fail(s"expected the CLI to fail, got $other")
     }
   }

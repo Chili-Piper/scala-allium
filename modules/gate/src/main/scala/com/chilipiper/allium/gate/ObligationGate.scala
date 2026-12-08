@@ -14,8 +14,8 @@ import scala.util.control.NonFatal
   * The specs are the `*.allium` files directly in `layout.specsDir`; one in a subdirectory is a `Problem.NestedSpec` of
   * both [[run]] and [[lint]].
   *
-  * [[run]]: runs `allium plan` and `allium parse` on every spec and adds the obligations of `AnnotationObligations`.
-  * Reads the data files ([[exclusions]]). Then reconciles the obligations with the markers (`Coverage.reconcile`).
+  * [[run]]: runs `allium plan` on every spec. Reads the data files ([[exclusions]]). Then reconciles the obligations
+  * with the markers (`Coverage.reconcile`).
   *
   * [[lint]]: `allium check` on the specs, and the checks of `AlliumLint`.
   *
@@ -153,12 +153,14 @@ object ObligationGate {
       )
 
     lazy val plans: Either[ObligationGateError, List[SpecPlan]] =
-      parsed.flatMap(traverse(_) { p =>
-        for {
-          output <- cli.plan(root, p.spec.file).left.map(ObligationGateError.CliFailed(p.spec.file, Command.Plan, _))
-          plan <- AlliumJson.plan(output).left.map(ObligationGateError.BadJson(p.spec.file, _))
-        } yield SpecPlan(p.spec.name, AnnotationObligations.add(plan, p.result))
-      })
+      found.flatMap(f =>
+        traverse(f.specs) { spec =>
+          for {
+            output <- cli.plan(root, spec.file).left.map(ObligationGateError.CliFailed(spec.file, Command.Plan, _))
+            plan <- AlliumJson.plan(output).left.map(ObligationGateError.BadJson(spec.file, _))
+          } yield SpecPlan(spec.name, plan)
+        },
+      )
   }
 
   /** The first error, or every result in order. */

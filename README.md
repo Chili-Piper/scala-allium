@@ -81,7 +81,6 @@ flowchart LR
   specs --> parse
 
   plan --> obligations["TestPlan: obligations by category<br/>rule_success · rule_failure · entity_fields<br/>config_default · surface_actor · invariant · …"]
-  parse --> annotations["AnnotationObligations<br/>surface @guarantee → surface-guarantee.S.G<br/>contract @invariant → contract-invariant.C.I"]
   tests --> markers["Marker<br/>GherkinCoverage.markers · MunitCoverage.markers<br/>ScalaTestCoverage.markers"]
   data --> exclusions["Exclusions<br/>ObligationGate.exclusions"]
   property["InvariantProperty · PropertyCheck.run<br/>an invariant after every step"] -. "runs inside a marked test" .-> tests
@@ -92,7 +91,6 @@ flowchart LR
   end
 
   obligations --> run
-  annotations --> run
   markers --> run
   exclusions --> run
   check --> lint
@@ -124,10 +122,9 @@ A diagnostic that `allium parse` gives with a span only has no location. Filter,
 `show` is the message, `Problem.summary(problems)` the message of a failing assertion. A missing obligation does not name
 a test framework: the marker is `obligation:<id>`, with `@` before it on a Gherkin scenario.
 
-`allium plan` has no obligation for a surface `@guarantee` or a contract `@invariant`. `AnnotationObligations.add`
-(called by the gate) derives them from `allium parse`: `surface-guarantee.<Surface>.<Name>` and
-`contract-invariant.<Contract>.<Name>` (categories `surface_guarantee`, `contract_invariant`), the ids proposed upstream
-for `allium plan`. When the CLI emits them, `add` keeps the CLI's and the markers stay the same.
+From CLI 3.8.0, `allium plan` has an obligation for each named surface `@guarantee` and contract `@invariant`:
+`surface-guarantee.<Surface>.<Name>` and `contract-invariant.<Contract>.<Name>` (categories `surface_guarantee`,
+`contract_invariant`).
 
 ### Example (munit)
 
@@ -168,8 +165,7 @@ finds the repository root also when the build runs it in a module directory.
 The specs are the `*.allium` files directly in the specs directory. A `.allium` file in a subdirectory is a
 `Problem.NestedSpec` of both `run` and `lint`: the gate does not plan it.
 
-`gate.run(markers, problems)` runs `allium plan` and `allium parse` on every spec, adds the obligations of
-`AnnotationObligations`, reads the data files (`gate.exclusions`; a missing file has no entries) and calls
+`gate.run(markers, problems)` runs `allium plan` on every spec, reads the data files (`gate.exclusions`; a missing file has no entries) and calls
 `Coverage.reconcile`. `problems` are the caller's own (here: unreadable feature files, skipped scenarios, outlines
 without examples, `GherkinCoverage.problems`); they come first. The result is a `Reconciliation`: `isClean` when there
 is no problem, `reportLines` (a line per spec, then the total line) and `summary` (the problems, then the report lines)
