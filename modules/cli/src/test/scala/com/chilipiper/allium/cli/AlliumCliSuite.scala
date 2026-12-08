@@ -24,18 +24,20 @@ class AlliumCliSuite extends munit.FunSuite {
   }
 
   test("the archive and the binary in it follow the target") {
-    val r = Release.v3_7_2
+    val r = Release.v3_10_0
     assertEquals(
       r.url(Target.WindowsX64),
-      URI.create("https://github.com/juxt/allium-tools/releases/download/v3.7.2/allium-x86_64-pc-windows-msvc.zip"),
+      URI.create("https://github.com/juxt/allium-tools/releases/download/v3.10.0/allium-x86_64-pc-windows-msvc.zip"),
     )
     assertEquals(
       r.url(Target.LinuxX64),
-      URI.create("https://github.com/juxt/allium-tools/releases/download/v3.7.2/allium-x86_64-unknown-linux-gnu.tar.gz"),
+      URI.create(
+        "https://github.com/juxt/allium-tools/releases/download/v3.10.0/allium-x86_64-unknown-linux-gnu.tar.gz",
+      ),
     )
     assertEquals(
       r.url(Target.MacArm64),
-      URI.create("https://github.com/juxt/allium-tools/releases/download/v3.7.2/allium-aarch64-apple-darwin.tar.gz"),
+      URI.create("https://github.com/juxt/allium-tools/releases/download/v3.10.0/allium-aarch64-apple-darwin.tar.gz"),
     )
     assertEquals(Target.WindowsX64.binaryName, "allium.exe")
     assertEquals(Target.LinuxArm64.binaryName, "allium")
@@ -48,7 +50,7 @@ class AlliumCliSuite extends munit.FunSuite {
         Set(Target.LinuxX64, Target.LinuxArm64, Target.MacX64, Target.MacArm64, Target.WindowsX64),
       )
     }
-    assertEquals(Release.find(Version("3.6.1")), Some(Release.v3_6_1))
+    assertEquals(Release.find(Version("3.10.0")), Some(Release.v3_10_0))
     assertEquals(Release.find(Version("0.0.0")), None)
   }
 
@@ -183,8 +185,8 @@ class AlliumCliSuite extends munit.FunSuite {
   }
 
   test("a SHA-256 is 64 hex characters, in any case") {
-    val upper = Sha256.parse("F299548D8401A761EA5059ABD202D1918DA4C4EC445DC6C62DB287755BF961DA")
-    assertEquals(upper, Right(Release.v3_7_2.checksums(Target.LinuxX64)))
+    val upper = Sha256.parse("D5C8D98BD3F49E6889B9CB8E0BFCCB1474E20BBBE243F8A6B329F32A6D39F1AA")
+    assertEquals(upper, Right(Release.v3_10_0.checksums(Target.LinuxX64)))
     assert(Sha256.parse("abc").isLeft)
     assert(Sha256.parse("g" * 64).isLeft)
   }

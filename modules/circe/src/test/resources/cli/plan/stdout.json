@@ -12,6 +12,28 @@
       }
     },
     {
+      "category": "contract_invariant",
+      "description": "Verify implementations of contract Store uphold invariant UniqueHash",
+      "expression": "every hash is unique",
+      "id": "contract-invariant.Store.UniqueHash",
+      "source_construct": "Store.UniqueHash",
+      "source_span": {
+        "end": 91,
+        "start": 70
+      }
+    },
+    {
+      "category": "contract_invariant",
+      "description": "Verify implementations of contract Store uphold invariant OldHash",
+      "expression": "@superseded by spec 002",
+      "id": "contract-invariant.Store.OldHash",
+      "source_construct": "Store.OldHash",
+      "source_span": {
+        "end": 146,
+        "start": 128
+      }
+    },
+    {
       "category": "invariant",
       "description": "Verify invariant TopLevel holds after every state-changing rule that touches constrained entities",
       "expression": "true",
@@ -30,6 +52,17 @@
       "source_span": {
         "end": 281,
         "start": 218
+      }
+    },
+    {
+      "category": "surface_guarantee",
+      "description": "Verify surface S upholds guarantee G",
+      "expression": "g",
+      "id": "surface-guarantee.S.G",
+      "source_construct": "S.G",
+      "source_span": {
+        "end": 266,
+        "start": 254
       }
     },
     {

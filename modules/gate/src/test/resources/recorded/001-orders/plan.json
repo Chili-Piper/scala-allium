@@ -64,6 +64,17 @@
         "end": 294,
         "start": 171
       }
+    },
+    {
+      "category": "surface_guarantee",
+      "description": "Verify surface Checkout upholds guarantee OneOrderPerPlacement",
+      "expression": "placing twice creates one order",
+      "id": "surface-guarantee.Checkout.OneOrderPerPlacement",
+      "source_construct": "Checkout.OneOrderPerPlacement",
+      "source_span": {
+        "end": 249,
+        "start": 218
+      }
     }
   ],
   "version": 3
