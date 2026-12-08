@@ -145,14 +145,15 @@ class ObligationGateSuite extends munit.FunSuite {
     assertEquals(gate(root).lint.orThrow, Nil)
   }
 
-  repo.test("lint: undeclared config references and error diagnostics, by spec") { root =>
+  repo.test("lint: a reference into a used spec that it does not define, and error diagnostics, by spec") { root =>
     Recorded.install(root, Recorded.uses)
     val problems = gate(root).lint.orThrow
-    assert(
-      shown(problems).contains(
-        "specs/002-uses.allium: orders/config.max_items is not declared in the config block of specs/001-orders.allium",
+    assertEquals(
+      shown(problems),
+      List(
+        "specs/002-uses.allium:6:29: allium.reference.unknownName: " +
+          "Reference 'orders/config' names 'config', which imported module 'orders' does not define.",
       ),
-      problems,
     )
 
     Recorded.install(root, Recorded.broken)
@@ -174,7 +175,7 @@ class ObligationGateSuite extends munit.FunSuite {
     assertEquals(gate(root).copy(fatalCodes = Set.empty).lint.orThrow, Nil)
   }
 
-  repo.test("each spec is planned and parsed once per gate") { root =>
+  repo.test("each spec is planned once per gate") { root =>
     val g = gate(root)
     val first = g.run(Nil).orThrow
     assertEquals(g.lint.orThrow, Nil)

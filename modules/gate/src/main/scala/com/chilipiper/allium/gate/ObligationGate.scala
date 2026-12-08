@@ -19,7 +19,7 @@ import scala.util.control.NonFatal
   *
   * [[lint]]: `allium check` on the specs, and the checks of `AlliumLint`.
   *
-  * A gate plans and parses each spec at most once: [[run]] and [[lint]] share the CLI output. A `copy` starts afresh.
+  * A gate plans each spec at most once. A `copy` starts afresh.
   *
   * @param cli
   *   runs `allium`: an `AlliumCli` (`AlliumCli.download`, `AlliumCli.at`)
@@ -65,14 +65,12 @@ final case class ObligationGate(
       pending <- data(layout.pendingFile)(AlliumJson.pending)
     } yield Exclusions(outOfScope, superseded, pending)
 
-  /** The problems of the specs themselves, by file: the failing diagnostics of `allium check` (`AlliumLint.failing`),
-    * the undeclared `alias/config.param` references (`AlliumLint.undeclaredConfigReferences`), and the nested specs.
-    * The gate passes when the list is empty.
+  /** The problems of the specs themselves, by file: the failing diagnostics of `allium check` (`AlliumLint.failing`)
+    * and the nested specs. The gate passes when the list is empty.
     */
   def lint: Either[ObligationGateError, List[Problem]] =
     for {
       found <- specs.found
-      parsed <- specs.parsed
       reports <- cli
         .check(root, found.specs.map(_.file))
         .left
@@ -80,9 +78,7 @@ final case class ObligationGate(
         .flatMap(AlliumJson.check(_).left.map(ObligationGateError.BadJson(layout.specsDir, _)))
     } yield {
       val problems =
-        AlliumLint.failing(reports, fatalCodes) ++
-          AlliumLint.undeclaredConfigReferences(parsed.map(p => p.spec -> p.result.module)) ++
-          found.nested.map(Problem.NestedSpec(_))
+        AlliumLint.failing(reports, fatalCodes) ++ found.nested.map(Problem.NestedSpec(_))
       problems.sortBy(_.location.fold("")(_.show))
     }
 
@@ -115,9 +111,6 @@ object ObligationGate {
   /** The spec files, and the `.allium` files in subdirectories of the specs directory. */
   private final case class Found(specs: List[SpecRef], nested: List[Path])
 
-  /** One spec and its `allium parse` output. */
-  private final case class Parsed(spec: SpecRef, result: ParseResult)
-
   /** The CLI output for the specs of `layout.specsDir`, computed once (lazy vals are thread-safe). */
   private final class Specs(cli: AlliumRunner, root: Path, layout: Layout) {
 
@@ -141,16 +134,6 @@ object ObligationGate {
           )
         }
     }
-
-    lazy val parsed: Either[ObligationGateError, List[Parsed]] =
-      found.flatMap(f =>
-        traverse(f.specs) { spec =>
-          for {
-            output <- cli.parse(root, spec.file).left.map(ObligationGateError.CliFailed(spec.file, Command.Parse, _))
-            result <- AlliumJson.parse(output).left.map(ObligationGateError.BadJson(spec.file, _))
-          } yield Parsed(spec, result)
-        },
-      )
 
     lazy val plans: Either[ObligationGateError, List[SpecPlan]] =
       found.flatMap(f =>

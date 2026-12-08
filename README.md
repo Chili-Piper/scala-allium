@@ -14,7 +14,7 @@ Cross-built for Scala 2.13 and 3.
 | `allium-cli`        | model                              | Downloads a pinned CLI release (SHA-256 verified) and runs it; `AlliumRunner`, the seam the gate calls |
 | `allium-circe`      | model, circe                       | Decodes the output of `allium plan/parse/check` and the data files  |
 | `allium-coverage`   | model                              | Reconciles obligations with test markers. Pure, no I/O              |
-| `allium-gate`       | cli, circe, coverage               | The coverage gate: plans every spec, reads the data files, reconciles; `allium check` and the lint checks (`AlliumLint`) |
+| `allium-gate`       | cli, circe, coverage               | The coverage gate: plans every spec, reads the data files, reconciles; `allium check` and its failing diagnostics (`AlliumLint`) |
 | `allium-gherkin`    | model, gherkin                     | Reads `@obligation:<id>` markers from `.feature` files; skipped scenarios and empty outlines are problems |
 | `allium-scalatest`  | model, scalatest (Provided)        | Reads `obligation:<id>` markers from ScalaTest suites (`Suite.tags`) |
 | `allium-munit`      | model, munit (Provided)            | Reads `obligation:<id>` markers from munit suites (`munitTests()`)  |
@@ -73,12 +73,10 @@ flowchart LR
   subgraph cli["allium CLI (juxt/allium-tools)"]
     check["allium check"]
     plan["allium plan"]
-    parse["allium parse"]
   end
 
   specs --> check
   specs --> plan
-  specs --> parse
 
   plan --> obligations["TestPlan: obligations by category<br/>rule_success · rule_failure · entity_fields<br/>config_default · surface_actor · invariant · …"]
   tests --> markers["Marker<br/>GherkinCoverage.markers · MunitCoverage.markers<br/>ScalaTestCoverage.markers"]
@@ -94,7 +92,6 @@ flowchart LR
   markers --> run
   exclusions --> run
   check --> lint
-  parse --> lint
 
   run --> statuses["Status of each obligation<br/>Covered · OutOfScope · Superseded · Pending · Missing"]
   run --> problems["Problem<br/>MissingObligation · UnknownObligation · InvalidEntry · SkippedTest · …"]
@@ -172,12 +169,12 @@ is no problem, `reportLines` (a line per spec, then the total line) and `summary
 for messages.
 
 `gate.lint` runs `allium check` on the specs and returns, sorted by file, its failing diagnostics
-(`AlliumLint.failing`: errors, and the warning codes in `fatalCodes`), the undeclared `alias/config.param` references
-(a `use` path resolves against the directory of the spec that has it) and the nested specs. It is a separate test: a
-spec that the CLI rejects is a different failure than a test that is missing.
+(`AlliumLint.failing`: errors, and the warning codes in `fatalCodes`) and the nested specs. By default the fatal
+warnings are an undeclared `config.param` or `alias/config.param`, an `alias/name` that the used spec does not define,
+and a `use` path that does not resolve. All specs are checked in one `allium check`, so the CLI checks the references
+between them. It is a separate test: a spec that the CLI rejects is a different failure than a test that is missing.
 
-A gate runs `allium plan` and `allium parse` once per spec, and `run` and `lint` share the output (a `copy` of the gate
-starts afresh). Keep one gate for the suite (a `lazy val`). A spec or data file that cannot be read is an
+A gate runs `allium plan` once per spec (a `copy` of the gate starts afresh). Keep one gate for the suite (a `lazy val`). A spec or data file that cannot be read is an
 `ObligationGateError`.
 
 `ObligationGate` is a case class; its options have defaults:
@@ -303,7 +300,7 @@ does no I/O. `exclusions` defaults to `Exclusions.none`, `layout` to `Layout.def
 
 `AlliumCli.download(Release.latest, cacheDir)` downloads the release for this machine (Linux and macOS on x86_64 and
 arm64, Windows on x86_64) and checks its SHA-256. The `SHA256SUMS.txt` of a `juxt/allium-tools` release does not cover
-the CLI archives, so `Release` pins their checksums (`Sha256.parse` accepts either case). `Release.find(Version("3.6.1"))`
+the CLI archives, so `Release` pins their checksums (`Sha256.parse` accepts either case). `Release.find(Version("3.10.0"))`
 looks up a known release; for another version, pass your own `Release(version, checksums)`. `AlliumCli.at(path)` uses
 a binary you already have.
 

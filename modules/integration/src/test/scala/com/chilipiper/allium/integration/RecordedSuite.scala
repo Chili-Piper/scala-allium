@@ -23,10 +23,15 @@ class RecordedSuite extends munit.FunSuite {
   } test(s"the recorded `allium $command ${recording.file}` matches the pinned CLI") {
     val root = Files.createTempDirectory(s"allium-${recording.spec}")
     (recording :: recording.uses.map(u => Recorded.all.find(_.spec == u).get)).foreach(Recorded.install(root, _))
-    val actual = TestCli.cli.run(root, command.name, Paths.get("specs", s"${recording.spec}.allium").toString)
+    val specs = (recording.uses :+ recording.spec).map(s => Paths.get("specs", s"$s.allium").toString)
+    val args = if (command == Command.Check) specs else specs.takeRight(1)
+    val actual = TestCli.cli.run(root, command.name :: args: _*)
     val result = actual.fold(e => fail(e.getMessage, e), identity)
     assertEquals(result.exitCode, recording.exitCodes(command), result.stderr)
-    val decoded = decode(command, result)
+    val decoded = decode(command, result).map {
+      case reports: List[_] => reports.collect { case r: CheckReport if r.specFile == Paths.get(recording.file) => r }
+      case other            => other
+    }
     assert(decoded.isRight, decoded)
     assertEquals(decoded, decode(command, recording.result(command)))
   }

@@ -54,12 +54,11 @@ class AlliumJsonSuite extends munit.FunSuite {
     assert(new String(bytes.slice(later.span.start, later.span.end), UTF_8).startsWith("rule Later {"))
   }
 
-  test("`allium parse` reads uses, config parameters named like keywords, and alias/config references") {
+  test("`allium parse` reads uses and config parameters named like keywords") {
     val p = parsed(CliFixtures.parseUses)
     assertEquals(p.diagnostics.filter(_.isError), Nil, p.diagnostics)
     assertEquals(p.module.uses.map(u => (u.path, u.alias)), List(("./a.allium", Some("a"))))
     assertEquals(p.module.configParams, Set("timeout", "limit"))
-    assertEquals(p.module.configReferences.map(r => (r.alias, r.param)), List(("a", "issuer")))
     assert(p.module.declarations.exists(_.isInstanceOf[Declaration.Default]), p.module.declarations)
     assert(p.module.declarations.exists(_.isInstanceOf[Declaration.OpenQuestion]), p.module.declarations)
   }

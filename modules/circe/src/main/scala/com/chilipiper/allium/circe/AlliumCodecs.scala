@@ -205,39 +205,15 @@ object AlliumCodecs {
         case None => Left(DecodingFailure("expected a declaration object", c.history))
       }
 
-  /** Every `alias/config.param` in `json`: a `MemberAccess` on the `QualifiedName` `alias/config`. */
-  private def configReferences(json: Json): List[ConfigReference] = {
-    def all(j: Json): List[Json] =
-      j.fold(
-        Nil,
-        _ => Nil,
-        _ => Nil,
-        _ => Nil,
-        _.toList.flatMap(all),
-        o => o("MemberAccess").toList ++ o.values.toList.flatMap(all),
-      )
-    all(json).flatMap { m =>
-      val c = m.hcursor
-      val obj = c.downField("object").downField("QualifiedName")
-      for {
-        alias <- obj.get[Option[String]]("qualifier").toOption.flatten
-        if obj.get[String]("name").toOption.contains("config")
-        param <- c.downField("field").get[String]("name").toOption
-        span <- c.get[Span]("span").toOption
-      } yield ConfigReference(alias, param, span)
-    }
-  }
-
   /** `allium parse <spec>`: `module` is required, so the output of another command does not decode. */
   implicit val parseResultDecoder: Decoder[ParseResult] =
     (c: HCursor) => {
       val module = c.downField("module")
       for {
-        json <- module.as[Json]
         version <- module.get[Option[Int]]("version")
         declarations <- module.get[List[Declaration]]("declarations")(Decoder.decodeList(declarationDecoder))
         ds <- diagnostics(c)
-      } yield ParseResult(Module(version, declarations, configReferences(json)), ds)
+      } yield ParseResult(Module(version, declarations), ds)
     }
 
 }
