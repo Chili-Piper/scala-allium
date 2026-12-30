@@ -72,10 +72,12 @@ object Problem {
     def message: String = s"${entry.show}: ${issue.show(entry)}"
   }
 
-  /** A `.allium` file in a subdirectory of the specs directory: the gate plans only `<specsDir>/<spec>.allium`. */
+  /** A `.allium` file under the specs directory that is not where the layout has it (`Layout.spec`): the gate does not
+    * plan it.
+    */
   final case class NestedSpec(file: Path) extends Problem {
     def location: Option[SourceLocation] = Some(SourceLocation.File(file))
-    def message: String = "a spec in a subdirectory is not planned: move it to the specs directory"
+    def message: String = "a spec outside its place in the layout is not planned: move it"
   }
 
   /** A test source that cannot be read; the other sources are still read. */

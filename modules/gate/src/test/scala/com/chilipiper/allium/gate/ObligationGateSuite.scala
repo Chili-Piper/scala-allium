@@ -195,6 +195,25 @@ class ObligationGateSuite extends munit.FunSuite {
     assert(gate(root).lint.orThrow.contains(nested))
   }
 
+  repo.test("with a directory per spec, the specs are `<spec>/<spec>.allium`; another file is a problem") { root =>
+    write(root, "features/001-orders/001-orders.allium", Recorded.orders.text)
+    write(root, "features/001-orders/002-hidden.allium", Recorded.orders.text)
+    write(root, "features/003-top.allium", Recorded.orders.text)
+    val g = gate(root).copy(layout = Layout(specsDir = Paths.get("features"), specFiles = SpecFiles.PerDirectory))
+    val result = g.run(Nil).orThrow
+    assertEquals(result.reports.map(_.spec), List(name))
+    val nested: List[Problem] = List(
+      Problem.NestedSpec(Paths.get("features", "001-orders", "002-hidden.allium")),
+      Problem.NestedSpec(Paths.get("features", "003-top.allium")),
+    )
+    assertEquals(result.problems.filter(_.isInstanceOf[Problem.NestedSpec]), nested)
+    assert(
+      shown(result.problems.diff(nested)).forall(_.startsWith("features/001-orders/001-orders.allium: ")),
+      result.summary,
+    )
+    assertEquals(g.lint.orThrow, nested)
+  }
+
   repo.test("the root is the nearest directory up that has the specs directory") { root =>
     val module = root.resolve("app").resolve("module")
     Files.createDirectories(module)

@@ -159,8 +159,9 @@ class ObligationCoverageSuite extends munit.FunSuite {
 `ObligationGate.findRoot(from)` walks up from `from` to the nearest directory that has the specs directory, so the test
 finds the repository root also when the build runs it in a module directory.
 
-The specs are the `*.allium` files directly in the specs directory. A `.allium` file in a subdirectory is a
-`Problem.NestedSpec` of both `run` and `lint`: the gate does not plan it.
+The specs are the `*.allium` files directly in the specs directory, or, with `SpecFiles.PerDirectory`, the files
+`<spec>/<spec>.allium` in it. A `.allium` file elsewhere under the specs directory is a `Problem.NestedSpec` of both
+`run` and `lint`: the gate does not plan it.
 
 `gate.run(markers, problems)` runs `allium plan` on every spec, reads the data files (`gate.exclusions`; a missing file has no entries) and calls
 `Coverage.reconcile`. `problems` are the caller's own (here: unreadable feature files, skipped scenarios, outlines
@@ -189,10 +190,14 @@ ObligationGate(
 )
 ```
 
-`Layout` (`allium-model`) holds the paths relative to `root`, as `Path`: `specsDir` (`specs`; a spec file is always
+`Layout` (`allium-model`) holds the paths relative to `root`, as `Path`: `specsDir` (`specs`; a spec file is
 `<specsDir>/<spec>.allium`, built by `layout.spec(name)` and read back by `layout.specOf(file)`) and the three data
 files (`outOfScope`, `superseded`, `pending`; by default in `<specsDir>/plan/`, so they move with the specs). Paths in
 messages use `/` on every platform.
+
+`specFiles = SpecFiles.PerDirectory` gives each spec its own directory, `<specsDir>/<spec>/<spec>.allium`. With
+`specsDir = Paths.get("features")` a spec is next to its `.feature` files: `features/001-orders/001-orders.allium` and
+`features/001-orders/orders.feature`.
 
 The features directory is Gherkin's own (`allium-gherkin`): `GherkinCoverage.DefaultFeaturesDir` (`features`), where a
 feature belongs to the spec of the first directory under it (`GherkinCoverage.specOf`). Another directory takes one

@@ -11,8 +11,8 @@ import scala.util.control.NonFatal
 
 /** The coverage gate of the repository at `root`.
   *
-  * The specs are the `*.allium` files directly in `layout.specsDir`; one in a subdirectory is a `Problem.NestedSpec` of
-  * both [[run]] and [[lint]].
+  * The specs are the `*.allium` files of `layout.specsDir` where the layout has them (`Layout.specFiles`: by default
+  * directly in it); one elsewhere under it is a `Problem.NestedSpec` of both [[run]] and [[lint]].
   *
   * [[run]]: runs `allium plan` on every spec. Reads the data files ([[exclusions]]). Then reconciles the obligations
   * with the markers (`Coverage.reconcile`).
@@ -108,7 +108,7 @@ object ObligationGate {
       .toRight(ObligationGateError.RootNotFound(start, layout.specsDir))
   }
 
-  /** The spec files, and the `.allium` files in subdirectories of the specs directory. */
+  /** The spec files, and the `.allium` files that are not where the layout has them. */
   private final case class Found(specs: List[SpecRef], nested: List[Path])
 
   /** The CLI output for the specs of `layout.specsDir`, computed once (lazy vals are thread-safe). */
@@ -128,8 +128,11 @@ object ObligationGate {
               .sorted
           finally stream.close()
         }.flatMap { files =>
-          val (top, nested) = files.partition(f => Option(f.getParent).contains(layout.specsDir.normalize))
-          traverse(top)(f => layout.specOf(f).left.map(ObligationGateError.BadSpecName(f, _))).flatMap(specs =>
+          val (placed, nested) = layout.specFiles match {
+            case SpecFiles.Flat         => files.partition(f => Option(f.getParent).contains(layout.specsDir.normalize))
+            case SpecFiles.PerDirectory => files.partition(f => layout.specOf(f).exists(_.file.normalize == f))
+          }
+          traverse(placed)(f => layout.specOf(f).left.map(ObligationGateError.BadSpecName(f, _))).flatMap(specs =>
             if (specs.isEmpty) Left(ObligationGateError.NoSpecs(layout.specsDir)) else Right(Found(specs, nested)),
           )
         }

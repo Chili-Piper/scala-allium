@@ -5,23 +5,32 @@ import java.nio.file.{Path, Paths}
 /** Where the specs and data files of a repository are, relative to its root.
   *
   * @param specsDir
-  *   the specs, `<specsDir>/<spec>.allium`
+  *   the directory of the specs
   * @param outOfScope
   *   the out-of-scope file; default `<specsDir>/plan/out-of-scope.json`
   * @param superseded
   *   the superseded file; default `<specsDir>/plan/superseded.json`
   * @param pending
   *   the pending file; default `<specsDir>/plan/pending.json`
+  * @param specFiles
+  *   where in `specsDir` the file of a spec is
   */
 final case class Layout(
     specsDir: Path = Paths.get("specs"),
     outOfScope: Option[Path] = None,
     superseded: Option[Path] = None,
     pending: Option[Path] = None,
+    specFiles: SpecFiles = SpecFiles.Flat,
 ) {
-  def spec(name: SpecName): SpecRef = SpecRef(name, specsDir.resolve(name.value + Layout.SpecSuffix))
+  def spec(name: SpecName): SpecRef = {
+    val dir = specFiles match {
+      case SpecFiles.Flat         => specsDir
+      case SpecFiles.PerDirectory => specsDir.resolve(name.value)
+    }
+    SpecRef(name, dir.resolve(name.value + Layout.SpecSuffix))
+  }
 
-  /** The spec of `file`, a `.allium` file of `specsDir`: an error when its name is not a spec name. */
+  /** The spec with the name of `file`, a `.allium` file: an error when its name is not a spec name. */
   def specOf(file: Path): Either[String, SpecRef] =
     SpecName.parse(file.getFileName.toString.stripSuffix(Layout.SpecSuffix)).map(spec)
 
@@ -30,6 +39,18 @@ final case class Layout(
   def pendingFile: Path = pending.getOrElse(planFile("pending.json"))
 
   private def planFile(name: String): Path = specsDir.resolve("plan").resolve(name)
+}
+
+/** Where in the specs directory the file of a spec is. */
+sealed trait SpecFiles
+
+object SpecFiles {
+
+  /** `<specsDir>/<spec>.allium` */
+  case object Flat extends SpecFiles
+
+  /** `<specsDir>/<spec>/<spec>.allium`: a directory per spec, which can also have its features and its document. */
+  case object PerDirectory extends SpecFiles
 }
 
 object Layout {
