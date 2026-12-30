@@ -190,9 +190,76 @@ class ObligationGateSuite extends munit.FunSuite {
     write(root, "specs/nested/002-hidden.allium", Recorded.orders.text)
     val result = run(root)
     assertEquals(result.reports.map(_.spec.value), List("001-orders"))
-    val nested = Problem.NestedSpec(Paths.get("specs", "nested", "002-hidden.allium"))
+    val nested = Problem.NestedSpec(Paths.get("specs", "nested", "002-hidden.allium"), "specs/<spec>.allium")
     assert(result.problems.contains(nested), result.summary)
     assert(gate(root).lint.orThrow.contains(nested))
+  }
+
+  private val perDirectory = Layout(specsDir = Paths.get("features"), specFiles = SpecFiles.PerDirectory)
+
+  repo.test("with a directory per spec, the specs are `<spec>/<spec>.allium`; another file is a problem") { root =>
+    write(root, "features/001-orders/001-orders.allium", Recorded.orders.text)
+    write(root, "features/001-orders/002-hidden.allium", Recorded.orders.text)
+    write(root, "features/003-top.allium", Recorded.orders.text)
+    val g = gate(root).copy(layout = perDirectory)
+    val result = g.run(Nil).orThrow
+    assertEquals(result.reports.map(_.spec), List(name))
+    val nested: List[Problem] = List(
+      Problem.NestedSpec(Paths.get("features", "001-orders", "002-hidden.allium"), perDirectory.specPattern),
+      Problem.NestedSpec(Paths.get("features", "003-top.allium"), perDirectory.specPattern),
+    )
+    assertEquals(result.problems.filter(_.isInstanceOf[Problem.NestedSpec]), nested)
+    assert(
+      shown(result.problems.diff(nested)).forall(_.startsWith("features/001-orders/001-orders.allium: ")),
+      result.summary,
+    )
+    assertEquals(g.lint.orThrow, nested)
+  }
+
+  repo.test("without a spec in its place, the error names the misplaced files") { root =>
+    def message(layout: Layout): String = gate(root).copy(layout = layout).lint.left.toOption.fold("")(_.getMessage)
+    write(root, "features/001-orders/001-order.allium", Recorded.orders.text)
+    assertEquals(
+      message(perDirectory),
+      """features: no .allium spec
+        |features/001-orders/001-order.allium: not planned: a spec file is features/<spec>/<spec>.allium; move or rename it""".stripMargin,
+    )
+    assertEquals(
+      message(perDirectory.copy(specFiles = SpecFiles.Flat)),
+      """features: no .allium spec
+        |features/001-orders/001-order.allium: not planned: a spec file is features/<spec>.allium; move or rename it""".stripMargin,
+    )
+  }
+
+  repo.test("with a directory per spec, a bad spec name is an error with its reason") { root =>
+    write(root, "features/001-orders/.allium", Recorded.orders.text)
+    assertEquals(
+      gate(root).copy(layout = perDirectory).run(Nil),
+      Left(
+        ObligationGateError.BadSpecName(Paths.get("features", "001-orders", ".allium"), "a spec name is not empty"),
+      ),
+    )
+  }
+
+  // The empty root is the working directory: the specs are in a temporary directory in it.
+  FunFixture[Path](
+    _ => Files.createTempDirectory(Paths.get(""), "allium-gate"),
+    dir => {
+      val paths = Files.walk(dir)
+      try paths.iterator.asScala.toList.reverse.foreach(Files.deleteIfExists(_))
+      finally paths.close()
+    },
+  ).test("the specs are found with the empty root and a specs directory that starts with `./`") { dir =>
+    write(dir, "flat/001-orders.allium", Recorded.orders.text)
+    write(dir, "own/001-orders/001-orders.allium", Recorded.orders.text)
+    val here = Paths.get(".").resolve(dir)
+    List(
+      Layout(specsDir = here.resolve("flat")),
+      Layout(specsDir = here.resolve("own"), specFiles = SpecFiles.PerDirectory),
+    ).foreach { layout =>
+      val result = gate(Paths.get("")).copy(layout = layout).run(Nil).orThrow
+      assertEquals(result.reports.map(_.spec), List(name))
+    }
   }
 
   repo.test("the root is the nearest directory up that has the specs directory") { root =>

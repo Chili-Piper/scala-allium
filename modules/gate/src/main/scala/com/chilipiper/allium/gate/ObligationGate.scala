@@ -11,8 +11,8 @@ import scala.util.control.NonFatal
 
 /** The coverage gate of the repository at `root`.
   *
-  * The specs are the `*.allium` files directly in `layout.specsDir`; one in a subdirectory is a `Problem.NestedSpec` of
-  * both [[run]] and [[lint]].
+  * The specs are the `*.allium` files of `layout.specsDir` where the layout has them (`Layout.specFiles`: by default
+  * directly in it); one elsewhere under it is a `Problem.NestedSpec` of both [[run]] and [[lint]].
   *
   * [[run]]: runs `allium plan` on every spec. Reads the data files ([[exclusions]]). Then reconciles the obligations
   * with the markers (`Coverage.reconcile`).
@@ -54,7 +54,7 @@ final case class ObligationGate(
       excluded <- exclusions
     } yield {
       val result = Coverage.reconcile(plans, markers, excluded, layout, specOrder)
-      result.copy(problems = problems ++ found.nested.map(Problem.NestedSpec(_)) ++ result.problems)
+      result.copy(problems = problems ++ found.nested ++ result.problems)
     }
 
   /** The out-of-scope, superseded and pending files of the layout. A file that does not exist has no entries. */
@@ -78,7 +78,7 @@ final case class ObligationGate(
         .flatMap(AlliumJson.check(_).left.map(ObligationGateError.BadJson(layout.specsDir, _)))
     } yield {
       val problems =
-        AlliumLint.failing(reports, fatalCodes) ++ found.nested.map(Problem.NestedSpec(_))
+        AlliumLint.failing(reports, fatalCodes) ++ found.nested
       problems.sortBy(_.location.fold("")(_.show))
     }
 
@@ -108,8 +108,8 @@ object ObligationGate {
       .toRight(ObligationGateError.RootNotFound(start, layout.specsDir))
   }
 
-  /** The spec files, and the `.allium` files in subdirectories of the specs directory. */
-  private final case class Found(specs: List[SpecRef], nested: List[Path])
+  /** The spec files, and the `.allium` files that are not where the layout has them. */
+  private final case class Found(specs: List[SpecRef], nested: List[Problem.NestedSpec])
 
   /** The CLI output for the specs of `layout.specsDir`, computed once (lazy vals are thread-safe). */
   private final class Specs(cli: AlliumRunner, root: Path, layout: Layout) {
@@ -123,15 +123,23 @@ object ObligationGate {
           try
             stream.iterator.asScala
               .filter(p => Files.isRegularFile(p) && p.getFileName.toString.endsWith(Layout.SpecSuffix))
-              .map(root.relativize(_))
+              .map(root.relativize(_).normalize)
               .toList
               .sorted
           finally stream.close()
         }.flatMap { files =>
-          val (top, nested) = files.partition(f => Option(f.getParent).contains(layout.specsDir.normalize))
-          traverse(top)(f => layout.specOf(f).left.map(ObligationGateError.BadSpecName(f, _))).flatMap(specs =>
-            if (specs.isEmpty) Left(ObligationGateError.NoSpecs(layout.specsDir)) else Right(Found(specs, nested)),
-          )
+          val (candidates, deeper) = layout.specFiles match {
+            case SpecFiles.Flat         => files.partition(f => Option(f.getParent).contains(layout.specsDir.normalize))
+            case SpecFiles.PerDirectory => (files, Nil)
+          }
+          traverse(candidates)(f =>
+            layout.specOf(f).left.map(ObligationGateError.BadSpecName(f, _): ObligationGateError).map(f -> _),
+          ).flatMap { named =>
+            val (placed, misplaced) = named.partition { case (f, spec) => spec.file.normalize == f }
+            val nested = (misplaced.map(_._1) ++ deeper).map(Problem.NestedSpec(_, layout.specPattern))
+            if (placed.isEmpty) Left(ObligationGateError.NoSpecs(layout.specsDir, nested))
+            else Right(Found(placed.map(_._2), nested))
+          }
         }
     }
 
@@ -177,8 +185,13 @@ object ObligationGateError {
   final case class ReadFailed(file: Path, failure: Throwable)
       extends ObligationGateError(s"${shown(file)}: cannot read: $failure", failure)
 
-  /** The specs directory does not exist or has no `.allium` file. */
-  final case class NoSpecs(dir: Path) extends ObligationGateError(s"${shown(dir)}: no .allium spec")
+  /** The specs directory does not exist or has no spec where the layout has them.
+    *
+    * @param nested
+    *   the `.allium` files elsewhere under it
+    */
+  final case class NoSpecs(dir: Path, nested: List[Problem.NestedSpec] = Nil)
+      extends ObligationGateError((s"${shown(dir)}: no .allium spec" :: nested.map(_.show)).mkString("\n"))
 
   /** A spec file whose name is not a spec name. */
   final case class BadSpecName(file: Path, reason: String) extends ObligationGateError(s"${shown(file)}: $reason")
