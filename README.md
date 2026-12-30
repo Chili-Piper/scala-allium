@@ -197,7 +197,14 @@ messages use `/` on every platform.
 
 `specFiles = SpecFiles.PerDirectory` gives each spec its own directory, `<specsDir>/<spec>/<spec>.allium`. With
 `specsDir = Paths.get("features")` a spec is next to its `.feature` files: `features/001-orders/001-orders.allium` and
-`features/001-orders/orders.feature`.
+`features/001-orders/orders.feature`. `findRoot` looks for the specs directory of its layout, so pass the same value to
+both:
+
+```scala
+val layout = Layout(specsDir = Paths.get("features"), specFiles = SpecFiles.PerDirectory)
+val root = ObligationGate.findRoot(Paths.get(""), layout).orThrow
+ObligationGate(cli, root, layout)
+```
 
 The features directory is Gherkin's own (`allium-gherkin`): `GherkinCoverage.DefaultFeaturesDir` (`features`), where a
 feature belongs to the spec of the first directory under it (`GherkinCoverage.specOf`). Another directory takes one

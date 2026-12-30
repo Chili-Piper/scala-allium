@@ -30,6 +30,15 @@ final case class Layout(
     SpecRef(name, dir.resolve(name.value + Layout.SpecSuffix))
   }
 
+  /** Where the spec files are, for messages: `specs/<spec>.allium`. */
+  def specPattern: String = {
+    val dir = SourceLocation.show(specsDir)
+    specFiles match {
+      case SpecFiles.Flat         => s"$dir/<spec>${Layout.SpecSuffix}"
+      case SpecFiles.PerDirectory => s"$dir/<spec>/<spec>${Layout.SpecSuffix}"
+    }
+  }
+
   /** The spec with the name of `file`, a `.allium` file: an error when its name is not a spec name. */
   def specOf(file: Path): Either[String, SpecRef] =
     SpecName.parse(file.getFileName.toString.stripSuffix(Layout.SpecSuffix)).map(spec)

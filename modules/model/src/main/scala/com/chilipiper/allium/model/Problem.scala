@@ -74,10 +74,13 @@ object Problem {
 
   /** A `.allium` file under the specs directory that is not where the layout has it (`Layout.spec`): the gate does not
     * plan it.
+    *
+    * @param expected
+    *   where the spec files are (`Layout.specPattern`)
     */
-  final case class NestedSpec(file: Path) extends Problem {
+  final case class NestedSpec(file: Path, expected: String) extends Problem {
     def location: Option[SourceLocation] = Some(SourceLocation.File(file))
-    def message: String = "a spec outside its place in the layout is not planned: move it"
+    def message: String = s"not planned: a spec file is $expected; move or rename it"
   }
 
   /** A test source that cannot be read; the other sources are still read. */
